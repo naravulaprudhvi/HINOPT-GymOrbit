@@ -1,0 +1,30 @@
+name: Verify GymOrbit
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+      WRANGLER_SEND_METRICS: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.8.0
+      - run: supabase start -x analytics,vector,imgproxy,edge-runtime,realtime,supavisor > /dev/null
+      - run: npm run local
+      - run: supabase test db
+      - run: npm run lint && npm run typecheck && npm test
+      - run: npx playwright install --with-deps chrome
+      - run: npm run worker
+      - run: npm run e2e
+      - run: npx wrangler deploy --dry-run --outdir .local/dry-run
+

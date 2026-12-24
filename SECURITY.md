@@ -1,0 +1,25 @@
+# Security and privacy
+
+Tenant checks run inside PostgreSQL. Ordinary authenticated users receive scoped SELECT access and command execution. The command functions check Auth identity, gym activation, account activation and role. Row policies limit members to their own data and trainers to assigned members. The platform administrator requires an entry in the protected operator table. Creating an Auth account alone grants no gym access.
+
+The browser stores the Supabase session through the official client. Sign out on shared reception terminals. Use HTTPS in production. The public client key, VAPID public key and public URLs may appear in client bundles. Keep service-role credentials, scheduler bearer secret, Meta secrets and VAPID private key in Worker secrets. Supply production public variables when building. Disable public signup and configure email confirmation, recovery redirects and SMTP in Supabase Auth.
+
+## Financial integrity
+
+The database verifies staff permissions and locks the member and payment before extending any term. Owner corrections preserve the original and revised amount, method and reference plus the reason and actor. Use reconciliation with the actual bank account for UPI. The receipt snapshot supports regeneration. Manual reminder logs record the user's stated action. A printed entrance code can be photographed. Enable staff-confirmed attendance in gym settings where physical presence matters.
+
+## Communication and observability
+
+Webhooks authenticate exact raw bytes and ignore old messages and other sender IDs. Platform authorization and tenant consent control official messaging. A short-lived challenge created in the authenticated portal proves control of both accounts. Re-link after the association expires or disconnect from Profile. Push notifications display generic text on lock screens. Only selected provider endpoints can receive encrypted push traffic. Keep application logs limited to route, status, duration and request ID. Inspect audit logs for privileged actions and delivery logs for provider outcomes. Never log request bodies, capability URLs, bearer tokens or bank references.
+
+## Operator procedures
+
+- **Export.** Authenticate the requester through the gym. Desk staff can export the filtered directory as CSV. For a member access request, query each authorized ledger by both gym_id and member_id, collect authorized PDFs and private files, deliver by an authenticated channel and record the export. Use the Auth user UUID to disambiguate identical names across gyms.
+- **Disable access.** Deactivate the member or the gym account. Suspend a tenant from Platform admin. Existing access tokens lose row access when the relationship is disabled.
+- **Deletion.** Verify the requester, inventory their gym relationships and identify records the gym must retain under its own policy. Disable access first. Remove device subscriptions, WhatsApp links/sessions and private objects for the selected tenant. Use a reviewed transaction to redact personal fields and receipt snapshots consistently with the applicable financial retention policy. Remove the global Auth user only after all linked gyms have completed review and references have been handled. Stop if another gym still relies on that identity.
+- **Retention.** Owners define retention periods for attendance, contact information, financial records and audit history. Review expired one-time links, completed webhook events older than the replay window and completed delivery jobs. Delete child delivery logs before their jobs. Keep active dedupe keys for as long as retries can occur. Follow the same policy for encrypted backups.
+- **Backup.** Use a trusted operator workstation and restricted backup destination. Export roles, schema and data with the Supabase CLI, including Auth according to the project export configuration. Back up private Storage objects separately and preserve their paths. Encrypt exports, limit access and record checksums. Free projects require an operator-managed backup schedule. [Supabase backup guide](https://supabase.com/docs/guides/platform/backups)
+- **Restore.** Create an isolated project with matching Postgres and extensions. Restore roles, schema, data and objects following Supabase's migration guide. Reapply grants and verify Auth identities, membership boundaries, receipt totals and attachment checksums. Run the isolation tests and sign in with test identities. Keep Cron and outbound provider messaging disabled during the drill. Re-enable only after reconciliation and owner approval. [Supabase project migration guide](https://supabase.com/docs/guides/platform/migrating-within-supabase)
+
+Provider sends and database commits cannot form one transaction. A crash after provider acceptance can repeat the notification or chat response. Database uniqueness still prevents a repeated membership extension. Push retries stop after six attempts. Investigate exhausted jobs, repair the cause and reset their attempt count and due time under operator control.
+

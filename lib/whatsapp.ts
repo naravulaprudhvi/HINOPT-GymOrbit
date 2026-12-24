@@ -1,0 +1,4 @@
+import {createHmac,timingSafeEqual} from 'node:crypto'
+export function authentic(raw:string,signature:string|null,secret:string){if(!secret||!signature||!/^sha256=[a-f0-9]{64}$/.test(signature))return false;return timingSafeEqual(createHmac('sha256',secret).update(raw).digest(),Buffer.from(signature.slice(7),'hex'))}
+export const services=[['membership','My membership'],['renew','Renew membership'],['attendance','My attendance'],['payments','Payment history'],['receipts','Download receipt'],['training','Workout and diet'],['contact','Contact gym']]
+export function menu(rows:string[][],body:string){return {type:'interactive',interactive:{type:'list',body:{text:body},action:{button:'Select an option',sections:[{title:'Options',rows:rows.slice(0,10).map(([id,title])=>({id,title:title.slice(0,24)}))}]}}}}

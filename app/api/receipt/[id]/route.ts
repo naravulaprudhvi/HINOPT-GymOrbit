@@ -1,0 +1,18 @@
+import {PDFDocument} from 'pdf-lib'
+import {caller,fail} from '@/lib/server'
+import {uuid} from '@/lib/domain'
+import {receiptWriter} from '@/lib/receipt-text'
+export async function GET(req:Request,{params}:{params:Promise<{id:string}>}){
+ const who=await caller(req);if(!who)return fail('Sign in required',401)
+ const {id}=await params;if(!uuid.safeParse(id).success)return fail('Invalid receipt',400)
+ const {data}=await who.db.from('receipts').select('*').eq('id',id).maybeSingle();if(!data)return fail('Receipt unavailable',404)
+ const pdf=await PDFDocument.create(),page=pdf.addPage([500,620])
+ const s=data.snapshot
+ const fields=[['Member',s.name],['Member ID',s.code],['Plan',s.plan],['Amount','INR '+Number(s.amount).toFixed(2)],['Paid by',s.mode],['Payment date',s.date],['Valid from',s.start],['Valid through',s.end],['Authorized issuer',s.issuer]]
+ const line=await receiptWriter(pdf,page,[s.gym,s.address,s.contact,data.receipt_no,s.amended,...fields.flat()])
+ if(s.logo){const {data:file}=await who.db.storage.from('gym-private').download(s.logo);if(file){const bytes=await file.arrayBuffer();try{const im=file.type==='image/png'?await pdf.embedPng(bytes):await pdf.embedJpg(bytes);page.drawImage(im,{x:410,y:540,...im.scaleToFit(55,55)})}catch{/* Preserve receipt if old logo is unreadable. */}}}
+ line(s.gym,565,23);line(s.address,537);line(s.contact,517);line('PAYMENT RECEIPT',460,18);line(data.receipt_no,437,11)
+ fields.forEach(([label,value],i)=>line(label+'   '+value,387-i*31))
+ if(s.amended)line('Amended '+s.amended,65,11)
+ return new Response(new Uint8Array(await pdf.save()).buffer,{headers:{'Content-Type':'application/pdf','Content-Disposition':'inline; filename="'+data.receipt_no+'.pdf"','Cache-Control':'private, no-store'}})
+}

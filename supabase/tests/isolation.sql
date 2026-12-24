@@ -1,0 +1,44 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+set search_path=public,extensions;
+select no_plan();
+insert into auth.users(id) select ('90000000-0000-4000-8000-00000000000'||i)::uuid from generate_series(1,4)i;
+insert into gyms(id,name) values('30000000-0000-4000-8000-000000000001','Test North'),('30000000-0000-4000-8000-000000000002','Test South');
+insert into gym_users(gym_id,user_id,role) select '30000000-0000-4000-8000-000000000001',('90000000-0000-4000-8000-00000000000'||i)::uuid,r from(values(1,'owner'),(2,'staff'),(3,'trainer'),(4,'member'))v(i,r);
+insert into members(gym_id,id,full_name,phone,user_id,trainer_id) values
+('30000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','Assigned','+12025550121','90000000-0000-4000-8000-000000000004','90000000-0000-4000-8000-000000000003'),
+('30000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000002','Unassigned','+12025550122',null,null),
+('30000000-0000-4000-8000-000000000002','40000000-0000-4000-8000-000000000003','Other gym','+12025550121',null,null);
+insert into plans(id,gym_id,name,duration_days,price) values('50000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','Monthly',30,1900);
+select throws_ok($$insert into attendance(gym_id,member_id,attendance_date,check_in_method) values('30000000-0000-4000-8000-000000000002','40000000-0000-4000-8000-000000000001',current_date,'staff')$$,'23503',null,'Composite FK rejects a member from another gym');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000001',true);
+select is((select count(*) from members),2::bigint,'Owner sees only own gym');
+select throws_ok($$update members set full_name='No'$$,'42501',null,'Direct ledger mutations denied');
+select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000003',true);
+select is((select count(*) from member_directory),1::bigint,'Trainer sees only assigned member');
+select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000004',true);
+select is((select count(*) from members),1::bigint,'Member sees only own record');
+select throws_ok($$select gym_command('30000000-0000-4000-8000-000000000001','checkin','{"member":"40000000-0000-4000-8000-000000000001","entrance":"30000000-0000-4000-8000-000000000001"}')$$,'P0001','Active membership required','Unpaid check-in denied');
+select throws_ok($$select gym_command('30000000-0000-4000-8000-000000000001','confirm','{}')$$,'P0001','Unauthorized operation','Member cannot confirm payments');
+select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000002',true);
+select throws_ok($$select gym_command('30000000-0000-4000-8000-000000000001','settings','{}')$$,'P0001','Unauthorized operation','Staff cannot edit settings');
+select throws_ok($$select gym_command('30000000-0000-4000-8000-000000000002','member','{}')$$,'P0001','Unauthorized','Other gym command denied');
+select gym_command('30000000-0000-4000-8000-000000000001','request','{"member":"40000000-0000-4000-8000-000000000001","plan":"50000000-0000-4000-8000-000000000001","mode":"cash","key":"60000000-0000-4000-8000-000000000001"}');
+select gym_command('30000000-0000-4000-8000-000000000001','confirm',jsonb_build_object('id',id,'verified',true)) from payments;
+select gym_command('30000000-0000-4000-8000-000000000001','confirm',jsonb_build_object('id',id,'verified',true)) from payments;
+select is((select count(*) from memberships),1::bigint,'Retry leaves one paid term');
+select is((select count(*) from receipts),1::bigint,'Retry leaves one receipt');
+select is((select count(*) from notification_jobs),1::bigint,'Retry leaves one confirmation job');
+select gym_command('30000000-0000-4000-8000-000000000001','request','{"member":"40000000-0000-4000-8000-000000000001","plan":"50000000-0000-4000-8000-000000000001","mode":"upi","reference":"TEST-UPI","key":"60000000-0000-4000-8000-000000000002"}');
+select gym_command('30000000-0000-4000-8000-000000000001','confirm',jsonb_build_object('id',id,'verified',true)) from payments where status='pending';
+select is((select days_remaining from member_directory where full_name='Assigned'),59,'Early renewal preserves all 60 inclusive dates');
+select gym_command('30000000-0000-4000-8000-000000000001','checkin','{"member":"40000000-0000-4000-8000-000000000001"}') from generate_series(1,2);
+select is((select count(*) from attendance),1::bigint,'Daily check-in idempotent');
+select gym_command('30000000-0000-4000-8000-000000000001','freeze','{"member":"40000000-0000-4000-8000-000000000001"}');
+select throws_ok($$select gym_command('30000000-0000-4000-8000-000000000001','checkin','{"member":"40000000-0000-4000-8000-000000000001"}')$$,'P0001','Active membership required','Frozen check-in denied');
+select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000003',true);
+select is((select count(*) from receipts),0::bigint,'Trainer cannot view receipts');
+select throws_ok($$select claim_push_jobs()$$,'42501',null,'Delivery worker requires service role');
+select * from finish();
+rollback;
