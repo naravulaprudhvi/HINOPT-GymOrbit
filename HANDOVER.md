@@ -1,31 +1,35 @@
-# Final Handover — Hinopt GymOrbit
+# Final Handover — Hinopt GymOrbit (Client Demo Ready)
 
 - **Project:** Hinopt GymOrbit (*Manage. Engage. Grow.*)
 - **Repository:** `https://github.com/naravulaprudhvi/HINOPT-GymOrbit.git`
 - **Local Directory:** `C:\HINOPT GYMORBIT\Hinopt-GymOrbit`
-- **Core Completion (excluding deferred Meta Cloud API):** **91.6%** (`2,290 / 25` modules)
-- **Deferred Integration (Meta WhatsApp Cloud API):** **60%** (fixture-verified, disabled by default)
-- **Production Readiness Verdict:** **CONDITIONALLY READY FOR STAGING** (code, DB hardening, security, backup script, local/CI tests, and Worker dry-run are complete; production launch awaits hosted staging deployment & live external smoke tests).
+- **Demo Mode:** Real Supabase + Real Cloudflare Workers + **Simulated WhatsApp (`WHATSAPP_PROVIDER=mock`)**
+- **Demo Readiness:** **READY LOCALLY & READY TO DEPLOY** (pending `supabase login` + `wrangler login` on this workstation)
+- **Production Readiness (real paying customers):** **CONDITIONALLY READY** (pending live SMTP, Cron, physical-device push/QR/UPI tests, WAF rate limits, and live backup/restore drill)
 
-## Completed in This Pass
-- Migration `supabase/migrations/202612250001_hardening.sql` (authorized `gym_staff_directory` RPC + per-actor rate limits on `correct_payment`, `messaging_consent`, `disconnect_whatsapp`).
-- Readable staff/trainer names in Owner `Gym settings`, `Add/Edit member` dropdown, and member detail modal.
-- Failed invitation recovery (`userId` returned on HTTP `409` + one-click **Retry role assignment** button + prefilled Assign modal).
-- Full `Content-Security-Policy` in `next.config.mjs` (zero CSP violations in Playwright).
-- Encrypted backup helper `scripts/backup.mjs` (AES-256-GCM + SHA-256 checksum, roundtrip verified).
-- Local `.env.local` updated with explicit `NEXT_PUBLIC_MANUAL_WHATSAPP=true` and `WHATSAPP_OPERATOR_AUTHORIZED=false`; fresh staging VAPID keys & `CRON_SECRET` generated in gitignored `.local/staging-secrets.env`.
-- Expanded tests: pgTAP **28/28**, Vitest **12/12**, Playwright **6/6** (new `e2e/workflows.spec.ts`), `npm run build` PASS, `npm run worker` PASS, `wrangler deploy --dry-run` PASS (`2132.79 KiB` gzip), `npm audit` **0 vulnerabilities**.
+## Verified Test Summary
+- **pgTAP:** **31/31 PASS** (`supabase/tests/isolation.sql`)
+- **Vitest:** **16/16 PASS** (`domain`: 8, `services`: 4, `simulator`: 4)
+- **Playwright E2E:** **8/8 PASS** (13.7s, zero CSP errors)
+- **ESLint & TypeScript strict:** **PASS** (0 errors)
+- **Next.js build, OpenNext Worker build & Wrangler dry-run:** **PASS** (`8580.23 KiB / gzip 2148.69 KiB`, 60 assets)
+- **Dependency Audit:** **0 vulnerabilities**
+- **GitHub Actions CI (`Verify GymOrbit`):** Prior runs `51600840824` & `51714183638` **SUCCESS**
 
-## Physical Device Staging Tests (Run After Staging Deploy)
-1. **Android Chrome:** Open staging HTTPS URL → Install App → sign in as member → open Digital Card → enable push notifications → queue announcement as owner → verify lock-screen generic notification.
-2. **iOS / iPadOS 16.4+ Safari:** Open staging HTTPS URL → Share → Add to Home Screen → launch installed app → sign in → enable notifications → verify push delivery.
-3. **QR Camera & UPI:** Scan printed entrance QR with phone camera over HTTPS; test `Open UPI app` deep link with a real gym UPI ID (do not send real money unless testing an authorized ₹1 check).
+## Local Demo & Simulator Access
+```powershell
+cd "C:\HINOPT GYMORBIT\Hinopt-GymOrbit"
+npm run dev -- -H 127.0.0.1
+```
+- **Website:** `http://localhost:3000`
+- **WhatsApp Simulator:** `http://localhost:3000/?view=simulator` (or sidebar **WhatsApp demo**)
+- **Credentials:** Read `.local/accounts.json` privately (`owner1@example.test`, `staff1@example.test`, `trainer1@example.test`, `member1@example.test`, `admin1@example.test`, and `2` equivalents for Fieldhouse Studio).
 
-## Operating Costs & Free-Tier Limits (Unverified — Check Current Vendor Pricing)
-- Supabase Free: \$0/mo (check active project limit, 500 MB DB, inactivity pause, SMTP limits)
-- Cloudflare Workers Free: \$0/mo (3 MiB gzipped Worker limit — current bundle is `2.13 MiB` gzipped; benchmark PDF CPU)
-- Web Push (VAPID) & manual `wa.me`: \$0/mo
-- Meta WhatsApp Cloud API: Deferred / \$0/mo while disabled
-
-## Documentation Index
-- `PROJECT_COMPLETION_STATUS.md`, `CONFIGURATION_CHECKLIST.md`, `TEST_REPORT.md`, `SECURITY_AUDIT.md`, `DEPLOYMENT_GUIDE.md`, `KNOWN_ISSUES.md`, `PROGRESS.md`, `PROJECT_PROGRESS.md`, `HANDOVER.md`.
+## Client Demo Docs Index
+- [DEMO_SETUP.md](DEMO_SETUP.md) — Local & hosted demo setup
+- [DEMO_ACCOUNTS.md](DEMO_ACCOUNTS.md) — Role-by-role demo accounts guide
+- [DEMO_PRESENTATION_GUIDE.md](DEMO_PRESENTATION_GUIDE.md) — 10–12 min walkthrough script
+- [WHATSAPP_SIMULATOR.md](WHATSAPP_SIMULATOR.md) — Provider abstraction & 17 workflows
+- [META_PRODUCTION_ACTIVATION.md](META_PRODUCTION_ACTIVATION.md) — Future live Meta migration checklist
+- [CONFIGURATION_CHECKLIST.md](CONFIGURATION_CHECKLIST.md) — Verified env flags & CLI auth status
+- [TEST_REPORT.md](TEST_REPORT.md) — Executed verification results

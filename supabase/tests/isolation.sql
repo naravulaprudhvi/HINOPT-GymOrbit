@@ -61,5 +61,14 @@ select gym_command('30000000-0000-4000-8000-000000000001','workout','{"member":"
 select throws_ok($$select gym_command('30000000-0000-4000-8000-000000000001','workout','{"member":"40000000-0000-4000-8000-000000000002","title":"Nope","content":[]}')$$,'P0001','Unauthorized operation','Trainer cannot update unassigned member workout');
 select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000004',true);
 select is((select count(*) from gym_staff_directory('30000000-0000-4000-8000-000000000001')),0::bigint,'Member cannot list staff directory');
+select throws_ok($$insert into whatsapp_sim_messages(gym_id,member_id,direction,body) values('30000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','inbound','Spoof')$$,'42501',null,'Direct simulated message insert denied');
+reset role;
+insert into gyms(id,name,is_demo) values('30000000-0000-4000-8000-000000000009','Demo Test',true);
+insert into gym_users(gym_id,user_id,role) values('30000000-0000-4000-8000-000000000009','90000000-0000-4000-8000-000000000001','owner');
+insert into members(gym_id,id,full_name,phone) values('30000000-0000-4000-8000-000000000009','40000000-0000-4000-8000-000000000009','Demo Member','+12025550199');
+insert into plans(id,gym_id,name,duration_days,price) values('50000000-0000-4000-8000-000000000009','30000000-0000-4000-8000-000000000009','Demo Monthly',30,1000);
+insert into payments(id,gym_id,member_id,plan_id,amount,duration_days,plan_name,payment_mode,request_key,approved_start) values('70000000-0000-4000-8000-000000000009','30000000-0000-4000-8000-000000000009','40000000-0000-4000-8000-000000000009','50000000-0000-4000-8000-000000000009',1000,30,'Demo Monthly','cash','80000000-0000-4000-8000-000000000009',current_date);
+select is((select is_demo from payments where id='70000000-0000-4000-8000-000000000009'),true,'Payments in demo gym auto-stamped is_demo=true');
+select throws_ok($$update payments set is_demo=false where id='70000000-0000-4000-8000-000000000009'$$,'P0001','Demo payment cannot be reclassified as production','Demo payment cannot become production');
 select * from finish();
 rollback;

@@ -13,6 +13,7 @@ const db=createClient(status.API_URL,status.SERVICE_ROLE_KEY,{auth:{persistSessi
 function check(result){if(result.error)throw Error(result.error.message);return result.data}
 const gyms=check(await db.from('gyms').select('id,name').order('id'))
 if(gyms.length!==2)throw Error('Expected two seeded gyms')
+for(const g of gyms){check(await db.from('gyms').update({is_demo:true}).eq('id',g.id))}
 for(const [index,g] of gyms.entries()){
  for(const role of ['owner','staff','trainer','member','admin']){
  const email=role+(index+1)+'@example.test'

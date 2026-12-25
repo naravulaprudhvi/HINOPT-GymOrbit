@@ -8,4 +8,34 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;gap
 @media(max-width:850px){.shell aside{width:195px}.cols{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}.page{padding:24px 18px}.titlebar{align-items:flex-start;flex-wrap:wrap}.metric{padding:14px}.hero{padding:24px}}
 @media(max-width:650px){.mobile{display:inline-flex}.shell aside{display:none}.shell aside.open{display:flex;position:fixed;top:60px;left:0;z-index:8;height:calc(100dvh - 60px);width:238px;box-shadow:20px 0 40px #14271c33}.main header{height:60px}.login{grid-template-columns:1fr}.login-art{display:none}.login-panel{padding:18px}.login-content{max-width:420px;width:100%;align-self:center}.filters{flex-wrap:wrap}.filters label{min-width:200px}.hero-orbit{left:53%}.record{gap:7px}.page{padding:24px 14px}.eyebrow{font-size:9px}article{padding:15px}.titlebar{gap:10px}.metrics,.cols{gap:10px}.listrow .due{font-size:10px}.member-card{width:100%}.line{overflow-wrap:anywhere}.actions{gap:6px}}
 @media print{body:has(dialog[open]) *{visibility:hidden}dialog[open],dialog[open] *{visibility:visible}dialog[open]{position:absolute;inset:0;margin:0;width:100%;max-height:none;border:0;box-shadow:none}dialog button{display:none}.print-card{text-align:center}.print-card .qr{margin:20px auto;width:320px}}
+.sim-badge{background:#fff0cf;color:#744d00;border:1px solid #e5c676;white-space:nowrap}
+.sim-toolbar{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.sim-check{flex-direction:row;align-items:center;gap:8px;padding-bottom:9px}
+.sim-layout{display:grid;grid-template-columns:280px 1fr;gap:16px;align-items:start}
+.sim-list{position:static;width:100%;height:auto;max-height:680px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:6px}
+.sim-list h3{margin:4px 6px 8px;font-size:13px}
+.sim-member{width:100%;display:flex;justify-content:space-between;align-items:center;text-align:left;padding:10px;border:1px solid transparent;background:transparent}
+.sim-member.selected{background:var(--soft);border-color:var(--line)}
+.sim-member span{min-width:0}
+.sim-chat{display:flex;flex-direction:column;gap:12px;min-height:540px}
+.sim-header{display:flex;justify-content:space-between;align-items:center;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.sim-messages{display:flex;flex-direction:column;gap:10px;max-height:430px;overflow-y:auto;padding:4px 2px}
+.sim-bubble{max-width:85%;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg)}
+.sim-bubble.inbound{align-self:flex-end;background:var(--soft)}
+.sim-bubble.outbound{align-self:flex-start}
+.sim-bubble.system{align-self:center;max-width:95%;text-align:center}
+.sim-bubble.is-failed{border-color:#d66d5e;background:#f9e0d9;color:#7e352c}
+.sim-sender{font-weight:650;margin-bottom:4px}
+.sim-body{white-space:pre-wrap;font-size:14px;line-height:1.45}
+.sim-card{margin-top:8px;padding:10px;border-radius:8px;background:var(--panel);border:1px solid var(--line);display:grid;gap:6px;justify-items:start}
+.sim-buttons{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.sim-buttons button{font-size:12px;padding:6px 10px}
+.sim-meta{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:11px;color:var(--sub)}
+.sim-status{display:inline-flex;align-items:center;gap:4px}
+.sim-err{color:#7e352c;margin-top:4px}
+.sim-chips{display:flex;flex-wrap:wrap;gap:6px;padding-top:8px;border-top:1px solid var(--line)}
+.sim-chips button{font-size:12px;padding:5px 10px;border-radius:20px}
+.sim-composer{display:flex;gap:8px}
+.sim-composer input{flex:1}
+@media(max-width:850px){.sim-layout{grid-template-columns:1fr}.sim-list{max-height:220px}.sim-bubble{max-width:94%}}
 

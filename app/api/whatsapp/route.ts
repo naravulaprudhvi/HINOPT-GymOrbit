@@ -30,6 +30,7 @@ async function reply(m:Message){
 export async function POST(req:Request){
  const raw=await req.text();if(raw.length>1000000)return fail('Too large',413)
  if(!authentic(raw,req.headers.get('x-hub-signature-256'),process.env.META_APP_SECRET||''))return fail('Unauthorized',403)
+ if(process.env.WHATSAPP_PROVIDER==='mock')return Response.json({disabled:true,provider:'mock'})
  if(process.env.WHATSAPP_ENABLED!=='true')return Response.json({disabled:true})
  if(!metaSettings().success)return fail('Provider configuration required',503)
  const db=privileged()

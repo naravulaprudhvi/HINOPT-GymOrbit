@@ -1,47 +1,16 @@
 # Project Completion Status — Hinopt GymOrbit
 
 Audit date: 2026-12-25  
-Previous baseline: `85.4%` (26 modules incl. deferred Meta)  
-**Updated Core Completion (excluding deferred Meta WhatsApp Cloud API): `91.6%`** (`2,290 / 25` core modules)  
-**Deferred Integration — Meta WhatsApp Cloud API:** `60%` (code & fixture-verified, safely disabled by default; excluded from core %)
+Previous core baseline: `91.6%` (`25` core modules)  
+**Client Demonstration Readiness:** **READY LOCALLY & READY TO DEPLOY** once `supabase login` + `wrangler login` are completed on this workstation (no code blockers remaining).  
+**Production Readiness (real customer traffic):** **CONDITIONALLY READY** (awaiting hosted SMTP, live Cron, real-device push/camera/UPI smoke tests, and live backup/restore drill).
 
-## Core Module Breakdown (25 Modules)
-
-| # | Module | % | Status | Verification |
-| --- | --- | --- | --- | --- |
-| 1 | Authentication & authorization | 90% | COMPLETED | Local/CI PASS; pending hosted SMTP test |
-| 2 | Platform administrator | 95% | COMPLETED | Local/CI PASS; pending staging admin UUID bootstrap |
-| 3 | Gym owner dashboard | 100% | COMPLETED | Playwright + RLS PASS |
-| 4 | Staff dashboard | 100% | COMPLETED | Playwright + pgTAP PASS |
-| 5 | Trainer dashboard | 100% | COMPLETED | `e2e/workflows.spec.ts` + Vitest + pgTAP PASS |
-| 6 | Member dashboard | 95% | COMPLETED | Playwright 390×844 PASS; pending physical-device test |
-| 7 | Multi-tenant gym management | 100% | COMPLETED | pgTAP 28/28 + Vitest PASS |
-| 8 | Member management | 100% | COMPLETED | CRUD/CSV/photo upload/readable trainer names verified |
-| 9 | Membership plans | 100% | COMPLETED | pgTAP + E2E PASS |
-| 10 | Membership renewals | 100% | COMPLETED | pgTAP (60 inclusive days) + E2E PASS |
-| 11 | Cash payments | 100% | COMPLETED | E2E + pgTAP PASS |
-| 12 | Direct UPI payments | 90% | COMPLETED | Local PASS; pending real-phone `upi://pay` smoke test |
-| 13 | Payment verification & corrections | 100% | COMPLETED | Reject + concurrent confirm + idempotent correction PASS |
-| 14 | PDF receipts | 90% | COMPLETED | Multilingual + fallback + print + `<533ms` timing PASS; pending Workers CPU benchmark |
-| 15 | QR attendance | 90% | COMPLETED | Expired/frozen/unpaid/dupe pgTAP + E2E PASS; pending mobile HTTPS camera test |
-| 16 | WhatsApp reminders (`wa.me`) | 100% | COMPLETED | Vitest encoding + UI PASS |
-| 17 | Workout schedules | 100% | COMPLETED | pgTAP + Vitest + `e2e/workflows.spec.ts` PASS |
-| 18 | Diet schedules | 100% | COMPLETED | Vitest private diet PDF upload/download/isolation PASS |
-| 19 | Web Push notifications | 65% | PARTIALLY COMPLETED | Simulated (503 retry + 410 removal); pending physical Android/iOS HTTPS push |
-| 20 | Scheduled reminders (Cron) | 50% | PARTIALLY COMPLETED | SQL ready; pending hosted Vault + `scripts/cron.sql` |
-| 21 | PWA & mobile responsiveness | 85% | COMPLETED | 390×844 + SW + offline + axe + CSP PASS; pending device install |
-| 22 | Database security & RLS | 100% | COMPLETED | pgTAP 28/28, SEC-01 rate limits fixed, full CSP enabled |
-| 23 | Backup & recovery | 65% | PARTIALLY COMPLETED | `scripts/backup.mjs` AES-256-GCM roundtrip PASS; pending live hosted backup/restore drill |
-| 24 | Cloudflare deployment | 75% | PARTIALLY COMPLETED | OpenNext build + dry-run PASS (`2132.79 KiB` gzip); pending staging deploy |
-| 25 | GitHub Actions | 100% | COMPLETED | Run `51600840824` SUCCESS (`ubuntu-latest`); re-checking on push |
-
-## Completed in This Autonomous Pass
-- Added `supabase/migrations/202612250001_hardening.sql`:
-  - `public.gym_staff_directory(g uuid)` (owner sees name+email, staff sees active trainer names with NULL email, others see 0 rows).
-  - Per-actor 120/min DB rate limits added to `correct_payment`, `messaging_consent`, and `disconnect_whatsapp` (resolved SEC-01).
-- Updated `components/Directory.tsx` & `components/Operations.tsx` to display readable trainer/staff names instead of raw UUIDs.
-- Updated `app/api/invite/route.ts` & `components/Operations.tsx` with failed-invitation recovery (`userId` returned on HTTP `409` + one-click **Retry role assignment** button + prefilled Assign modal).
-- Implemented full `Content-Security-Policy` in `next.config.mjs` (resolved SEC-03), verified zero CSP errors in Playwright.
-- Added `scripts/backup.mjs` (AES-256-GCM encrypt/verify/decrypt + SHA-256 checksum) and verified roundtrip.
-- Updated `.env.local` with explicit `NEXT_PUBLIC_MANUAL_WHATSAPP=true` and `WHATSAPP_OPERATOR_AUTHORIZED=false`; generated isolated `.local/staging-secrets.env` (gitignored) with fresh staging VAPID keys & `CRON_SECRET`.
-- Expanded pgTAP (`17 → 28` tests), Vitest (`11 → 12` tests covering rejection, correction, diet PDF, profile photo, PDF timing), and Playwright (`4 → 6` tests adding `e2e/workflows.spec.ts`).
+## New in Client Demo Pass
+- **WhatsApp Provider Architecture (`lib/whatsapp-provider.ts`):** `MockWhatsAppProvider` & `MetaWhatsAppProvider` behind strict server-only `WHATSAPP_PROVIDER` flag (`mock` default in demo; zero Meta API calls!).
+- **Shared Assistant Router (`lib/whatsapp-assistant.ts`):** 17 real-backend member assistant workflows (welcome, link, membership, expiry, plans, renew, pending payment request, payment status, demo receipt PDF, attendance, workout, diet, trainer, contact, multi-gym switch, help, invalid input) with **English + Telugu + transliterated Telugu** commands.
+- **Demo Tenant Isolation (`supabase/migrations/202612250002_whatsapp_simulator.sql`):** `is_demo` flag on `gyms`, `payments`, and `receipts`; PostgreSQL triggers auto-stamp demo payments/receipts and block reclassification to production (`P0001`); PDFs & UI show **DEMONSTRATION RECEIPT** warnings; `whatsapp_sim_messages` table with strict RLS.
+- **Interactive WhatsApp Simulator UI (`components/WhatsAppSimulator.tsx`):** Prominent `"WhatsApp Simulation — No Real Messages"` banner, conversation list, member header, rich bubbles (interactive buttons, payment request card, receipt PDF download card), delivery status, **Simulate delivery failure** & **Retry**, **Bulk send reminders** (daily dedupe), **Reset chat**, mobile-responsive (`390×844` zero overflow).
+- **Renewal Queue Integration (`components/Directory.tsx`):** Added **Send to simulator** button alongside manual **Open WhatsApp ↗** (`wa.me`).
+- **Platform Admin Demo Onboarding (`components/Operations.tsx`):** Added **Tenant mode: Production / Demonstration (isolated)** selector.
+- **Client Demo Documentation:** Added `DEMO_SETUP.md`, `DEMO_ACCOUNTS.md`, `DEMO_PRESENTATION_GUIDE.md`, `WHATSAPP_SIMULATOR.md`, `META_PRODUCTION_ACTIVATION.md`.
+- **Automated Tests:** pgTAP **31/31**, Vitest **16/16** (`domain` 8 + `services` 4 + `simulator` 4), Playwright **8/8** (`renewal` 1 + `workflows` 2 + `workspace` 3 + `simulator` 2).

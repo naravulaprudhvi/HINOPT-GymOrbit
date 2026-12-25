@@ -11,7 +11,7 @@ import {PDFDocument} from 'pdf-lib'
 import {parseEnv} from 'node:util'
 const local=parseEnv(readFileSync('.env.local','utf8'));if(!local.SUPABASE_SERVICE_ROLE_KEY||!local.NEXT_PUBLIC_SUPABASE_ANON_KEY)throw Error('Set local test keys')
 if(local.NEXT_PUBLIC_SUPABASE_URL!=='http://127.0.0.1:54321')throw Error('Integration tests require local Supabase')
-Object.assign(process.env,local,{WHATSAPP_ENABLED:'true',META_PHONE_NUMBER_ID:'fictional',META_GRAPH_VERSION:'v24.0',META_VERIFY_TOKEN:'fixture',WHATSAPP_OPERATOR_AUTHORIZED:'true',META_ACCESS_TOKEN:'fixture',META_APP_SECRET:'test-secret'})
+Object.assign(process.env,local,{WHATSAPP_PROVIDER:'meta',WHATSAPP_ENABLED:'true',META_PHONE_NUMBER_ID:'fictional',META_GRAPH_VERSION:'v24.0',META_VERIFY_TOKEN:'fixture',WHATSAPP_OPERATOR_AUTHORIZED:'true',META_ACCESS_TOKEN:'fixture',META_APP_SECRET:'test-secret'})
 const db=createClient(local.NEXT_PUBLIC_SUPABASE_URL,local.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false}}),keys=JSON.parse(readFileSync('.local/accounts.json','utf8'))
 const gym=randomUUID(),member=randomUUID(),plan=randomUUID(),phone='1202555'+String(Date.now()).slice(-4)
 const events:string[]=[],outbound:{text?:{body:string};interactive?:unknown}[]=[],uploadedPaths:string[]=[]
