@@ -27,7 +27,7 @@ beforeAll(async()=>{
   const [o,s,t,m,f]=await Promise.all([login('owner1@example.test'),login('staff1@example.test'),login('trainer1@example.test'),login('member1@example.test'),login('owner2@example.test')])
   ownerToken=o.access_token;staffToken=s.access_token;trainerToken=t.access_token;memberToken=m.access_token;foreignToken=f.access_token
   trainerId=t.user.id;staffId=s.user.id
-  await check(db.from('gyms').insert([{id:gym,name:'Attendance & Workout Gym',is_demo:true,timezone:'Asia/Kolkata'},{id:foreignGym,name:'Foreign Gym',is_demo:true}]))
+  await check(db.from('gyms').insert([{id:gym,name:'Attendance & Workout Gym',is_demo:true,timezone:'Asia/Kolkata'},{id:foreignGym,name:'Foreign Gym',is_demo:true,timezone:'Asia/Kolkata'}]))
   await check(db.from('gym_users').insert([
     {gym_id:gym,user_id:o.user.id,role:'owner'},
     {gym_id:gym,user_id:staffId,role:'staff'},
