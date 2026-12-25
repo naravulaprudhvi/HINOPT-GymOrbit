@@ -1,33 +1,10 @@
-let supaOrigin = ''
-let supaWs = ''
-try {
-  if (process.env.NEXT_PUBLIC_SUPABASE_URL) {
-    const u = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL)
-    supaOrigin = u.origin
-    supaWs = (u.protocol === 'https:' ? 'wss://' : 'ws://') + u.host
-  }
-} catch {}
-const connectSrc = ["'self'", supaOrigin, supaWs, 'https://*.supabase.co', 'wss://*.supabase.co'].filter(Boolean).join(' ')
-const imgSrc = ["'self'", 'data:', 'blob:', supaOrigin, 'https://*.supabase.co'].filter(Boolean).join(' ')
-const csp = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src " + imgSrc,
-  "font-src 'self' data:",
-  "connect-src " + connectSrc,
-  "media-src 'self' blob:",
-  "worker-src 'self'",
-  "manifest-src 'self'",
-  "frame-ancestors 'none'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'"
-].join('; ')
+import {buildCsp} from './lib/csp.mjs'
+
 const config = {
   output: 'standalone',
   poweredByHeader: false,
   async headers() {
+    const csp = buildCsp(process.env.NODE_ENV, process.env.NEXT_PUBLIC_SUPABASE_URL)
     return [
       {
         source: '/:path*',

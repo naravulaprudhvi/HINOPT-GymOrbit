@@ -4,6 +4,7 @@ import {PDFDocument} from 'pdf-lib'
 import {authentic,menu} from '../lib/whatsapp'
 import {csvCell,reminder,validEndpoint} from '../lib/domain'
 import {receiptWriter} from '../lib/receipt-text'
+import {buildCsp} from '../lib/csp.mjs'
 describe('manual follow-ups',()=>{it('encodes recipient and personalized text',()=>{const url=new URL(reminder('+12025550101','A & B',0,'Orbit',1200));expect(url.pathname).toBe('/12025550101');expect(url.searchParams.get('text')).toContain('A & B');expect(url.searchParams.get('text')).toContain('expires today')});it('requires international phone',()=>expect(()=>reminder('1234','Test',1,'Orbit',1)).toThrow());it('escapes spreadsheet formulas',()=>expect(csvCell(' =1+2')).toBe('"\' =1+2"'))})
 describe('signed fictional Meta message',()=>{const body=JSON.stringify({entry:[{changes:[{value:{messages:[{id:'fixture',from:'12025550101',text:{body:'Hi'}}]}}]}]});const secret='fictional-test-only';const sig='sha256='+createHmac('sha256',secret).update(body).digest('hex');it('accepts exact signed bytes',()=>expect(authentic(body,sig,secret)).toBe(true));it('rejects changes and missing signatures',()=>{expect(authentic(body+' ',sig,secret)).toBe(false);expect(authentic(body,null,secret)).toBe(false)});it('renders official list format',()=>expect(menu([['renew','Renew']],'Choose').interactive.action.sections[0].rows[0]).toEqual({id:'renew',title:'Renew'}))})
 it('restricts push endpoints',()=>{expect(validEndpoint('https://fcm.googleapis.com/send/example')).toBe(true);expect(validEndpoint('https://localhost/send')).toBe(false);expect(validEndpoint('https://fcm.googleapis.com.example.test/send')).toBe(false)})
@@ -13,4 +14,18 @@ it('renders multilingual and fallback glyphs in PDF receipts without failing',as
  const line=await receiptWriter(pdf,page,strings)
  strings.forEach((s,i)=>line(s,565-i*40,i===0?23:12))
  expect((await PDFDocument.load(await pdf.save())).getPageCount()).toBe(1)
+})
+describe('Content Security Policy',()=>{
+ it('allows unsafe-eval only in development and excludes it in production',()=>{
+  const dev=buildCsp('development','http://127.0.0.1:54321')
+  const prod=buildCsp('production','https://example.supabase.co')
+  const testEnv=buildCsp('test','http://127.0.0.1:54321')
+  const unset=buildCsp(undefined,'https://example.supabase.co')
+  expect(dev).toContain("script-src 'self' 'unsafe-inline' 'unsafe-eval'")
+  expect(prod).not.toContain('unsafe-eval')
+  expect(testEnv).not.toContain('unsafe-eval')
+  expect(unset).not.toContain('unsafe-eval')
+  expect(prod).toContain("frame-ancestors 'none'")
+  expect(prod).toContain('https://example.supabase.co')
+ })
 })
