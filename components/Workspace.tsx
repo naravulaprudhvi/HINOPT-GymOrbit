@@ -14,8 +14,67 @@ const roles:Record<Role,string[]>={owner:['overview','members','renewals','payme
 export default function Workspace(){
  const [session,setSession]=useState<Session|null>(null),[ready,setReady]=useState(false),[gyms,setGyms]=useState<Gym[]>([]),[access,setAccess]=useState<Record<string,Role>>({}),[gymId,selectGym]=useState(''),[view,setView]=useState(''),[focus,setFocus]=useState(''),[rev,setRev]=useState(0),[notice,setNotice]=useState(''),[error,setError]=useState(''),[dark,setDark]=useState(false),[menu,setMenu]=useState(false),[authBusy,setAuthBusy]=useState(false),[password,setPassword]=useState(false),[recover,setRecover]=useState(false)
  const user=session?.user.id
- useEffect(()=>{const invited=location.hash.includes('type=invite');if('serviceWorker' in navigator)void navigator.serviceWorker.register('/sw.js').catch(()=>{});try{const db=browser();const {data}=db.auth.onAuthStateChange((event,s)=>{setDark(localStorage.getItem('orbit-theme')==='dark');setSession(s);setReady(true);if(event==='PASSWORD_RECOVERY'||(invited&&s))setPassword(true);if(!s){setGyms([]);setAccess({});selectGym('')}});return()=>data.subscription.unsubscribe()}catch(e){queueMicrotask(()=>{setReady(true);setError((e as Error).message)})}},[])
- useEffect(()=>{if(!user)return;let live=true;queueMicrotask(()=>{if(live)setAuthBusy(true)});(async()=>{const db=browser(),[g,u,a]=await Promise.all([db.from('gyms').select('*').order('name'),db.from('gym_users').select('gym_id,role').eq('user_id',user).eq('active',true),db.from('platform_admins').select('user_id').eq('user_id',user)]);if(!live)return;if(g.error||u.error||a.error){setError('Unable to load gym access.');setAuthBusy(false);return}const list:Gym[]=g.data,admin=a.data.length>0;if(admin)list.unshift({id:'00000000-0000-4000-8000-000000000000',name:'Platform administration'} as Gym);const map=Object.fromEntries(u.data.map(x=>[x.gym_id,x.role]));if(admin)map[list[0].id]='admin';const available=list.filter(x=>map[x.id]);setGyms(available);setAccess(map);const requested=new URLSearchParams(location.search).get('gym');selectGym(old=>available.find(x=>x.id===(old||requested))?.id||available[0]?.id||'');setAuthBusy(false)})();return()=>{live=false}},[user,rev])
+ useEffect(()=>{
+  const invited=location.hash.includes('type=invite')
+  if('serviceWorker' in navigator)void navigator.serviceWorker.register('/sw.js').catch(()=>{})
+  let live=true,settled=false
+  const finish=(s:Session|null,errMsg?:string)=>{
+   if(!live)return
+   settled=true
+   try{setDark(localStorage.getItem('orbit-theme')==='dark')}catch{}
+   setSession(s);setReady(true)
+   if(errMsg)setError(errMsg)
+  }
+  const timer=setTimeout(()=>{if(!settled)finish(null,'Authentication check timed out. Verify Supabase connectivity and try signing in.')},4000)
+  try{
+   const db=browser()
+   const {data}=db.auth.onAuthStateChange((event,s)=>{
+    clearTimeout(timer)
+    finish(s)
+    if(event==='PASSWORD_RECOVERY'||(invited&&s))setPassword(true)
+    if(!s){setGyms([]);setAccess({});selectGym('')}
+   })
+   db.auth.getSession().then(({data:gd,error:ge})=>{
+    clearTimeout(timer)
+    if(!settled)finish(gd.session,ge?ge.message:undefined)
+   }).catch(err=>{
+    clearTimeout(timer)
+    if(!settled)finish(null,(err as Error).message||'Unable to initialize session.')
+   })
+   return()=>{live=false;clearTimeout(timer);data.subscription.unsubscribe()}
+  }catch(e){
+   clearTimeout(timer)
+   queueMicrotask(()=>finish(null,(e as Error).message))
+   return()=>{live=false;clearTimeout(timer)}
+  }
+ },[])
+ useEffect(()=>{
+  if(!user)return
+  let live=true
+  queueMicrotask(()=>{if(live)setAuthBusy(true)})
+  const timer=setTimeout(()=>{if(live){setError('Timed out loading gym access. Please refresh or sign out.');setAuthBusy(false)}},8000)
+  ;(async()=>{
+   try{
+    const db=browser(),[g,u,a]=await Promise.all([db.from('gyms').select('*').order('name'),db.from('gym_users').select('gym_id,role').eq('user_id',user).eq('active',true),db.from('platform_admins').select('user_id').eq('user_id',user)])
+    if(!live)return
+    if(g.error||u.error||a.error){setError(g.error?.message||u.error?.message||a.error?.message||'Unable to load gym access.');setAuthBusy(false);return}
+    const list:Gym[]=g.data,admin=a.data.length>0
+    if(admin)list.unshift({id:'00000000-0000-4000-8000-000000000000',name:'Platform administration'} as Gym)
+    const map=Object.fromEntries(u.data.map(x=>[x.gym_id,x.role]))
+    if(admin)map[list[0].id]='admin'
+    const available=list.filter(x=>map[x.id])
+    setGyms(available);setAccess(map)
+    const requested=new URLSearchParams(location.search).get('gym')
+    selectGym(old=>available.find(x=>x.id===(old||requested))?.id||available[0]?.id||'')
+   }catch(e){
+    if(live)setError((e as Error).message||'Unable to load gym access.')
+   }finally{
+    clearTimeout(timer)
+    if(live)setAuthBusy(false)
+   }
+  })()
+  return()=>{live=false;clearTimeout(timer)}
+ },[user,rev])
  useEffect(()=>{queueMicrotask(()=>{const p=new URLSearchParams(location.search);const v=p.get('view');setView(v==='membership'?'card':v==='renew'?'payments':v||'');setFocus(p.get('receipt')||p.get('entrance')||(v==='renew'?'new':''))})},[])
  const gym=gyms.find(x=>x.id===gymId),role=access[gymId],current=role?(roles[role].includes(view)?view:roles[role][0]):''
  function go(v:string,id=''){setView(v);setFocus(id);setNotice('');setError('');setMenu(false)}
