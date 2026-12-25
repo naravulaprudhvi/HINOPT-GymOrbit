@@ -14,13 +14,13 @@ jobs:
       WHATSAPP_OPERATOR_AUTHORIZED: 'false'
       NEXT_PUBLIC_MANUAL_WHATSAPP: 'true'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
           version: 3.8.0
       - run: supabase start -x analytics,vector,imgproxy,edge-runtime,realtime,supavisor > /dev/null
