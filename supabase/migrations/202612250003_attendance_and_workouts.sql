@@ -450,7 +450,7 @@ begin
 
   elsif action = 'plan_save' then
     select * into strict person from public.members where gym_id=g and id=target for update;
-    if not (r = 'owner' or (r = 'trainer' and person.trainer_id = actor)) then raise exception 'Unauthorized'; end if;
+    if not (r = 'owner' or (r = 'trainer' and person.trainer_id is not distinct from actor)) then raise exception 'Unauthorized'; end if;
     if jsonb_typeof(p->'content') is distinct from 'array' then raise exception 'Weekly schedule required'; end if;
     if status_val not in ('draft','active','completed','archived') then raise exception 'Invalid plan status'; end if;
     if item is null then
@@ -492,7 +492,7 @@ begin
   elsif action = 'plan_archive' then
     select * into strict plan_row from public.workout_plans where gym_id=g and id=item for update;
     select * into strict person from public.members where gym_id=g and id=plan_row.member_id;
-    if not (r = 'owner' or (r = 'trainer' and person.trainer_id = actor)) then raise exception 'Unauthorized'; end if;
+    if not (r = 'owner' or (r = 'trainer' and person.trainer_id is not distinct from actor)) then raise exception 'Unauthorized'; end if;
     update public.workout_plans set status='archived' where id=plan_row.id;
     result := plan_row.id;
 
@@ -533,7 +533,7 @@ begin
 
   elsif action = 'log_feedback' then
     select * into strict person from public.members where gym_id=g and id=target;
-    if not (r = 'owner' or (r = 'trainer' and person.trainer_id = actor)) then raise exception 'Unauthorized'; end if;
+    if not (r = 'owner' or (r = 'trainer' and person.trainer_id is not distinct from actor)) then raise exception 'Unauthorized'; end if;
     if item is not null then
       update public.workout_logs set trainer_feedback = trim(coalesce(p->>'feedback','')) where gym_id=g and id=item and member_id=target returning id into result;
     else
