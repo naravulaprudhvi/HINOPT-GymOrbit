@@ -25,26 +25,32 @@ export function WhatsAppSimulator({gym,role,focus,go,refresh}:Context){
  const [error,setError]=useState('')
  const [notice,setNotice]=useState('')
  const endRef=useRef<HTMLDivElement>(null)
+ const abortRef=useRef<AbortController|null>(null)
 
  const load=useCallback(async(targetMember?:string)=>{
+  abortRef.current?.abort()
+  const ctrl=new AbortController()
+  abortRef.current=ctrl
   setError('')
   try{
    const q=new URLSearchParams({gym:gym.id})
    if(targetMember)q.set('member',targetMember)
-   const res=await api('/api/whatsapp/simulator?'+q.toString())
+   const res=await api('/api/whatsapp/simulator?'+q.toString(),undefined,ctrl.signal)
    const data=await res.json()
+   if(ctrl.signal.aborted)return
    setMembers(data.members||[])
    const active=targetMember||data.selectedMemberId||''
    setMemberId(active)
    setMessages(data.messages||[])
   }catch(e){
+   if((e as Error).name==='AbortError'||ctrl.signal.aborted)return
    setError((e as Error).message)
   }finally{
-   setBusy(false)
+   if(!ctrl.signal.aborted)setBusy(false)
   }
  },[gym.id])
 
- useEffect(()=>{queueMicrotask(()=>{void load(focus||undefined)})},[load,focus])
+ useEffect(()=>{queueMicrotask(()=>{void load(focus||undefined)});return()=>{abortRef.current?.abort()}},[load,focus])
  useEffect(()=>{endRef.current?.scrollIntoView({behavior:'smooth'})},[messages.length])
 
  async function downloadReceipt(id:string){
