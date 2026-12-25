@@ -82,13 +82,13 @@ export default function runAuthenticatedLoad(data) {
     )
     check(deny, { 'staff att_correct 403': (r) => r.status === 403 })
   } else if (roleIdx === 2) {
-    // Trainer: concurrent self check-in + workout plans read
+    // Trainer: concurrent self check-in (200 or rate-limited 429) + workout plans read
     const ci = http.post(
       `${APP_URL}/api/command`,
       JSON.stringify({ gym: GYM_1, action: 'att_checkin', payload: { category: 'trainer' } }),
-      h(data.trainer)
+      { headers: { Authorization: `Bearer ${data.trainer}`, 'Content-Type': 'application/json' }, responseCallback: http.expectedStatuses(200, 429) }
     )
-    check(ci, { 'trainer att_checkin 200': (r) => r.status === 200 })
+    check(ci, { 'trainer att_checkin 200 or 429': (r) => r.status === 200 || r.status === 429 })
     const wp = http.get(`${SUPA_URL}/rest/v1/workout_plans?gym_id=eq.${GYM_1}&select=id,status`, {
       headers: { apikey: ANON_KEY, Authorization: `Bearer ${data.trainer}` }
     })

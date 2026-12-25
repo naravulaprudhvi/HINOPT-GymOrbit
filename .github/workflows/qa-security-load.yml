@@ -30,6 +30,9 @@ jobs:
       - run: npm run build
       - name: Start isolated local server
         run: |
+          set -a
+          source .env.local
+          set +a
           cp -r .next/static .next/standalone/.next/static
           cp -r public .next/standalone/public
           nohup node .next/standalone/server.js > .local/qa-srv.log 2>&1 &
