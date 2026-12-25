@@ -157,7 +157,11 @@ export function WorkoutDesk(c:Context){
     setPStart(existing?.start_date||todayLocal)
     setPEnd(existing?.end_date||'')
     setPDaysCount(existing?.weekly_days||3)
-    setPSchedule(normalizeDays(existing?.content||[]))
+    const sched=normalizeDays(existing?.content||[])
+    if(!existing&&sched[0]){
+      sched[0]={...sched[0],focus:'Full-Body Training',rest_day:false,exercises:[{name:'',muscle_group:'General',order:1,type:'strength',sets:'3',reps:'10',rest_seconds:60}]}
+    }
+    setPSchedule(sched)
     setActiveDayIdx(0)
     setModal('plan')
   }

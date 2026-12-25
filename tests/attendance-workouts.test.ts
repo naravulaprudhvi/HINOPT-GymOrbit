@@ -42,10 +42,10 @@ beforeAll(async()=>{
 
 afterAll(async()=>{
   for(const g of [gym,foreignGym]){
-    for(const t of ['workout_logs','workout_templates','workout_plans','attendance_corrections','attendance','whatsapp_sim_messages','audit_logs','memberships','plans','members','gym_users']){
-      await db.from(t).delete().eq('gym_id',g)
+    for(const t of ['workout_logs','workout_templates','workout_plans','diet_plans','attendance_corrections','attendance','notification_logs','notification_jobs','whatsapp_sim_messages','payment_corrections','receipts','payments','audit_logs','memberships','plans','members','gym_users']){
+      await check(db.from(t).delete().eq('gym_id',g))
     }
-    await db.from('gyms').delete().eq('id',g)
+    await check(db.from('gyms').delete().eq('id',g))
   }
 })
 
