@@ -149,9 +149,9 @@ begin
     end if;
     if not (
       r = 'owner'
-      or (r = 'staff' and (rec.category = 'member' or rec.user_id = actor))
-      or (r = 'trainer' and rec.category = 'trainer' and rec.user_id = actor)
-      or (r = 'member' and rec.category = 'member' and exists(select from members m where m.gym_id=g and m.id=rec.member_id and m.user_id=actor))
+      or (r = 'staff' and (rec.category = 'member' or rec.user_id is not distinct from actor))
+      or (r = 'trainer' and rec.category = 'trainer' and rec.user_id is not distinct from actor)
+      or (r = 'member' and rec.category = 'member' and exists(select from public.members m where m.gym_id=g and m.id=rec.member_id and m.user_id is not distinct from actor))
     ) then raise exception 'Unauthorized'; end if;
     if rec.check_out_at is not null then return rec.id; end if;
     update public.attendance set check_out_at=now(), status='checked_out' where id=rec.id;
@@ -370,14 +370,14 @@ begin
    on conflict(gym_id,member_id,attendance_date) do nothing;
  when action='reminder' and r in ('owner','staff') then
    insert into whatsapp_reminder_logs(gym_id,member_id,action,actor) values(g,target,p->>'event',actor);
- when action='workout' and (r='owner' or (r='trainer' and person.trainer_id=actor)) then
+ when action='workout' and (r='owner' or (r='trainer' and person.trainer_id is not distinct from actor)) then
    if jsonb_typeof(p->'content') is distinct from 'array' then raise exception 'Weekly schedule required'; end if;
    insert into workout_plans(gym_id,member_id,trainer_id,title,content,status)
    values(g,target,actor,p->>'title',p->'content','active')
    on conflict(gym_id,member_id) where status='active'
    do update set title=excluded.title,content=excluded.content,trainer_id=excluded.trainer_id,updated_at=now();
    insert into notification_jobs(gym_id,member_id,kind,dedupe) values(g,target,'workout',gen_random_uuid()::text);
- when action='diet' and (r='owner' or (r='trainer' and person.trainer_id=actor)) then
+ when action='diet' and (r='owner' or (r='trainer' and person.trainer_id is not distinct from actor)) then
    if jsonb_typeof(p->'content') is distinct from 'array' then raise exception 'Weekly schedule required'; end if;
    insert into diet_plans(gym_id,member_id,trainer_id,title,content) values(g,target,actor,p->>'title',p->'content')
    on conflict(gym_id,member_id) do update set title=excluded.title,content=excluded.content,trainer_id=excluded.trainer_id,updated_at=now();

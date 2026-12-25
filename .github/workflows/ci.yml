@@ -10,9 +10,9 @@ jobs:
       NEXT_TELEMETRY_DISABLED: 1
       WRANGLER_SEND_METRICS: false
       WHATSAPP_PROVIDER: mock
-      WHATSAPP_ENABLED: 'false'
-      WHATSAPP_OPERATOR_AUTHORIZED: 'false'
-      NEXT_PUBLIC_MANUAL_WHATSAPP: 'true'
+      WHATSAPP_ENABLED: "false"
+      WHATSAPP_OPERATOR_AUTHORIZED: "false"
+      NEXT_PUBLIC_MANUAL_WHATSAPP: "true"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -31,4 +31,3 @@ jobs:
       - run: npm run worker
       - run: npm run e2e
       - run: npx wrangler deploy --dry-run --outdir .local/dry-run
-

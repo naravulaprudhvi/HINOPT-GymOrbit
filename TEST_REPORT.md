@@ -42,12 +42,28 @@ Environment: Windows (`c:\HINOPT GYMORBIT\Hinopt-GymOrbit`), Node 24.24.0, local
 - Custom SMTP email delivery & live Supabase Cron execution
 - Future: Official Meta WhatsApp Cloud API live activation (see `META_PRODUCTION_ACTIVATION.md`)
 
-## Attendance & Workout Scheduling Enhancement (2026-12-25)
-- Added migration `supabase/migrations/202612250003_attendance_and_workouts.sql` (multi-category `attendance`, `attendance_corrections`, `workout_templates`, `workout_logs`, `attendance_action`, `workout_command`, updated RLS and `gym_summary`).
-- Added `components/AttendanceDesk.tsx`, `components/WorkoutDesk.tsx`, and `lib/workout-templates.ts` (7 starter templates), plus updated `lib/whatsapp-assistant.ts` for structured workout plan retrieval.
-- Local verification (Docker Desktop stopped locally, so DB-backed suites run in GitHub Actions CI):
+## Attendance & Workout Scheduling Stabilization (2026-12-25)
+- Branch: `fix/stabilize-attendance-workouts` (`6b73eed`)
+- Preserved user's manual `.map<[string, string]>` formatting fixes in `components/AttendanceDesk.tsx`.
+- Database migration `supabase/migrations/202612250003_attendance_and_workouts.sql`:
+  - Added `#variable_conflict use_variable` and table alias `al` in `attendance_action` and `workout_command`.
+  - Replaced `=` with `is not distinct from` for nullable `trainer_id` / `user_id` authorization checks (fail-closed) across `attendance_action`, `workout_command`, and `private.gym_command`.
+- Application & test fixes:
+  - `components/AttendanceDesk.tsx`: fixed React 19 `react-hooks/set-state-in-effect` lint errors and added loading guard on check-in modal while `members` loads.
+  - `components/WorkoutDesk.tsx`: pre-seeded Monday as an active training day with one blank exercise row on new plan creation so the `Monday · exercise` input stays mounted and focused.
+  - `tests/attendance-workouts.test.ts`: added `timezone: 'Asia/Kolkata'` to `foreignGym` and complete checked cleanup (`notification_jobs`, `diet_plans`, `payment_corrections`, `receipts`, `payments`, etc.) so no test gym rows leak into Playwright.
+  - `e2e/renewal.spec.ts`: waited for `<option>` matching member name to attach and scoped attendance card assertion to `page.locator('article').filter({ hasText: name })`.
+- Local verification (Docker Desktop `29.10.1`, local Supabase `127.0.0.1:54321`/`54322`):
+  - `npx supabase@3.8.0 db reset --local` (11 migrations from scratch) + `npm run local`: **PASS**
+  - `npx supabase@3.8.0 test db --local` (pgTAP): **37/37 PASS**
   - `npm run lint`: **PASS** (0 errors, 0 warnings)
   - `npm run typecheck`: **PASS** (0 errors)
-  - `npx vitest run tests/domain.test.ts`: **PASS** (9/9 tests)
-  - `npm run build`: **PASS** (Next.js 16.5.3 webpack production build)
-- Added DB & E2E coverage in `supabase/tests/isolation.sql`, `tests/attendance-workouts.test.ts`, and `e2e/workflows.spec.ts` (executed in GitHub Actions CI).
+  - `npm test` (Vitest): **4/4 files, 19/19 PASS** (`domain` 9, `attendance-workouts` 2, `simulator` 4, `services` 4)
+  - `npm audit --audit-level=moderate`: **0 vulnerabilities**
+  - `npm run build` (Next.js 16.5.3 webpack): **PASS**
+  - `npx playwright test --reporter=list`: **9/9 PASS** (`14.0s`)
+  - `npm run worker` (OpenNext Cloudflare): **PASS**
+  - `npx wrangler deploy --dry-run --outdir .local/dry-run`: **PASS** (`8644.91 KiB / gzip 2162.32 KiB`, 60 assets)
+- GitHub Actions CI (`Verify GymOrbit`):
+  - Run `51761416850` (`6b73eed`, `fix/stabilize-attendance-workouts`): **SUCCESS** (`2m38s`) — https://github.com/naravulaprudhvi/HINOPT-GymOrbit/actions/runs/51761416850
+- Previous failed `main` runs resolved: `51756511488` (ambiguous `actor`), `51756900209` (invalid function-qualified local variable), `51757266885` (missing `timezone` on `foreignGym`), `51757695147` (NULL `trainer_id` 3-valued logic), `51758156135` (leaked `notification_jobs` / `gyms` fixture causing E2E collisions).

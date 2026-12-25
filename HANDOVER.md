@@ -7,14 +7,15 @@
 - **Demo Readiness:** **READY LOCALLY & READY TO DEPLOY** (pending `supabase login` + `wrangler login` on this workstation)
 - **Production Readiness (real paying customers):** **CONDITIONALLY READY** (pending live SMTP, Cron, physical-device push/QR/UPI tests, WAF rate limits, and live backup/restore drill)
 
-## Verified Test Summary
-- **pgTAP:** **31/31 PASS** (`supabase/tests/isolation.sql`)
-- **Vitest:** **16/16 PASS** (`domain`: 8, `services`: 4, `simulator`: 4)
-- **Playwright E2E:** **8/8 PASS** (13.7s, zero CSP errors)
-- **ESLint & TypeScript strict:** **PASS** (0 errors)
-- **Next.js build, OpenNext Worker build & Wrangler dry-run:** **PASS** (`8580.23 KiB / gzip 2148.69 KiB`, 60 assets)
+## Verified Test Summary (`fix/stabilize-attendance-workouts`, `6b73eed`)
+- **pgTAP:** **37/37 PASS** (`supabase/tests/isolation.sql`, fresh `db reset --local` across all 11 migrations)
+- **Vitest:** **19/19 PASS** (`domain`: 9, `attendance-workouts`: 2, `simulator`: 4, `services`: 4)
+- **Playwright E2E:** **9/9 PASS** (`14.0s`, zero CSP errors)
+- **ESLint & TypeScript strict:** **PASS** (0 errors, 0 warnings)
+- **Next.js build, OpenNext Worker build & Wrangler dry-run:** **PASS** (`8644.91 KiB / gzip 2162.32 KiB`, 60 assets)
 - **Dependency Audit:** **0 vulnerabilities**
-- **GitHub Actions CI (`Verify GymOrbit`):** Prior runs `51600840824` & `51714183638` **SUCCESS**
+- **GitHub Actions CI (`Verify GymOrbit`):** Run `51761416850` **SUCCESS** (`2m38s`) on `fix/stabilize-attendance-workouts` (`6b73eed`)
+- **Pending Owner Approval:** Merge `fix/stabilize-attendance-workouts` into `main` and push `202612250003_attendance_and_workouts.sql` to hosted Supabase (`nikvnbzekwhcqgoshudo`).
 
 ## Local Demo & Simulator Access
 ```powershell

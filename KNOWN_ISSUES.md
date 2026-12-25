@@ -31,3 +31,8 @@ Audit date: 2026-12-25
 - Raw staff/trainer UUIDs in owner UI — **FIXED** via `public.gym_staff_directory(g)`.
 - Missing trainer, payment rejection, correction, diet PDF, and profile photo tests — **ADDED & PASSING**.
 - Missing encrypted backup helper — **ADDED & VERIFIED** (`scripts/backup.mjs`).
+- Consecutive CI failures from `202612250003_attendance_and_workouts.sql` (`actor` ambiguity, NULL `trainer_id` / `user_id` 3-valued logic), `tests/attendance-workouts.test.ts` (missing `timezone` and leaked `notification_jobs` cleanup), `AttendanceDesk.tsx` lint/loading guard, `WorkoutDesk.tsx` default Monday exercise row, and `e2e/renewal.spec.ts` option race — **FIXED & VERIFIED** on `fix/stabilize-attendance-workouts` (`6b73eed`, CI run `51761416850`).
+
+## Remaining Manual Approval / External Actions
+1. **Merge `fix/stabilize-attendance-workouts` into `main`** after review.
+2. **Apply migration `202612250003_attendance_and_workouts.sql` to hosted Supabase (`nikvnbzekwhcqgoshudo`)** with explicit owner approval (`npx supabase@3.8.0 db push`). Do NOT push migrations to hosted DB without verifying backup / target project first.
