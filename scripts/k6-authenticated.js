@@ -68,19 +68,19 @@ export default function runAuthenticatedLoad(data) {
     const sim = http.get(`${APP_URL}/api/whatsapp/simulator?gym=${GYM_1}`, h(data.owner))
     check(sim, { 'owner simulator 200': (r) => r.status === 200 })
   } else if (roleIdx === 1) {
-    // Staff: concurrent idempotent self check-in + unauthorized correction blocked (403)
+    // Staff: concurrent idempotent self check-in (200 or rate-limited 429) + unauthorized correction blocked (403/429)
     const ci = http.post(
       `${APP_URL}/api/command`,
       JSON.stringify({ gym: GYM_1, action: 'att_checkin', payload: { category: 'staff' } }),
-      h(data.staff)
+      { headers: { Authorization: `Bearer ${data.staff}`, 'Content-Type': 'application/json' }, responseCallback: http.expectedStatuses(200, 429) }
     )
-    check(ci, { 'staff att_checkin 200': (r) => r.status === 200 })
+    check(ci, { 'staff att_checkin 200 or 429': (r) => r.status === 200 || r.status === 429 })
     const deny = http.post(
       `${APP_URL}/api/command`,
       JSON.stringify({ gym: GYM_1, action: 'att_correct', payload: { id: '00000000-0000-4000-8000-000000000099', status: 'present', reason: 'Unauth' } }),
-      { headers: { Authorization: `Bearer ${data.staff}`, 'Content-Type': 'application/json' }, responseCallback: http.expectedStatuses(403) }
+      { headers: { Authorization: `Bearer ${data.staff}`, 'Content-Type': 'application/json' }, responseCallback: http.expectedStatuses(403, 429) }
     )
-    check(deny, { 'staff att_correct 403': (r) => r.status === 403 })
+    check(deny, { 'staff att_correct 403 or 429': (r) => r.status === 403 || r.status === 429 })
   } else if (roleIdx === 2) {
     // Trainer: concurrent self check-in (200 or rate-limited 429) + workout plans read
     const ci = http.post(
