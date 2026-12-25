@@ -94,7 +94,7 @@ declare
   result uuid;
 begin
   if actor is null or r is null then raise exception 'Unauthorized'; end if;
-  if (select count(*) from audit_logs where audit_logs.actor=actor and created_at>now()-interval '1 minute')>=120 then
+  if (select count(*) from public.audit_logs al where al.actor=attendance_action.actor and al.created_at>now()-interval '1 minute')>=120 then
     raise exception 'Please wait a minute';
   end if;
   select * into strict gym_row from public.gyms where id=g;
@@ -415,7 +415,7 @@ declare
   result uuid;
 begin
   if actor is null or r is null or length(p::text) > 40000 then raise exception 'Unauthorized'; end if;
-  if (select count(*) from audit_logs where audit_logs.actor=actor and created_at>now()-interval '1 minute')>=120 then
+  if (select count(*) from public.audit_logs al where al.actor=workout_command.actor and al.created_at>now()-interval '1 minute')>=120 then
     raise exception 'Please wait a minute';
   end if;
   select * into strict gym_row from public.gyms where id=g;
