@@ -36,8 +36,18 @@ Environment: Windows (`c:\HINOPT GYMORBIT\Hinopt-GymOrbit`), Node 24.24.0, local
 - Mobile `390×844` simulator verified with zero horizontal overflow and zero CSP console errors.
 
 ## Pending Live External Checks (CLI Login Required on This Workstation)
-- Hosted Supabase link (`supabase login` + `supabase link`) & pushing migrations to the dedicated demo project
+- Hosted Supabase link (`supabase login` + `supabase link`) & pushing migrations (`202612250003_attendance_and_workouts.sql`) to the dedicated demo project (`nikvnbzekwhcqgoshudo`)
 - Cloudflare deploy (`wrangler login` + `wrangler deploy`) & live HTTPS verification
 - Physical Android Chrome & iOS/iPadOS 16.4+ PWA install, Web Push, QR camera scan, and `upi://pay` deep link
 - Custom SMTP email delivery & live Supabase Cron execution
 - Future: Official Meta WhatsApp Cloud API live activation (see `META_PRODUCTION_ACTIVATION.md`)
+
+## Attendance & Workout Scheduling Enhancement (2026-12-25)
+- Added migration `supabase/migrations/202612250003_attendance_and_workouts.sql` (multi-category `attendance`, `attendance_corrections`, `workout_templates`, `workout_logs`, `attendance_action`, `workout_command`, updated RLS and `gym_summary`).
+- Added `components/AttendanceDesk.tsx`, `components/WorkoutDesk.tsx`, and `lib/workout-templates.ts` (7 starter templates), plus updated `lib/whatsapp-assistant.ts` for structured workout plan retrieval.
+- Local verification (Docker Desktop stopped locally, so DB-backed suites run in GitHub Actions CI):
+  - `npm run lint`: **PASS** (0 errors, 0 warnings)
+  - `npm run typecheck`: **PASS** (0 errors)
+  - `npx vitest run tests/domain.test.ts`: **PASS** (9/9 tests)
+  - `npm run build`: **PASS** (Next.js 16.5.3 webpack production build)
+- Added DB & E2E coverage in `supabase/tests/isolation.sql`, `tests/attendance-workouts.test.ts`, and `e2e/workflows.spec.ts` (executed in GitHub Actions CI).

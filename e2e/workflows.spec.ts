@@ -22,7 +22,25 @@ test('trainer manages assigned workout schedule and has scoped navigation',async
  await page.getByLabel('Monday · exercise',{exact:true}).fill('Goblet Squat')
  await page.getByRole('button',{name:'Save',exact:true}).click()
  await expect(page.locator('article').first()).toContainText('Strength Foundations')
+ await page.getByRole('button',{name:'Attendance',exact:true}).click()
+ await page.getByRole('button',{name:'Check in (self)'}).click()
+ await expect(page.getByRole('status')).toContainText('Self check-in recorded')
  expect(cspErrors).toEqual([])
+})
+
+test('mobile member logs partial workout progress and views attendance calendar',async({page})=>{
+ await page.setViewportSize({width:390,height:844})
+ await page.goto('/')
+ await page.getByLabel('Email address').fill('member1@example.test')
+ await page.getByLabel('Password',{exact:true}).fill(accounts['member1@example.test'])
+ await page.getByRole('button',{name:'Sign in'}).click()
+ await page.getByLabel('Open navigation').click()
+ await page.getByRole('button',{name:'Attendance',exact:true}).click()
+ await expect(page.getByLabel('Monthly attendance calendar')).toBeVisible()
+ await page.getByLabel('Open navigation').click()
+ await page.getByRole('button',{name:'Training plans',exact:true}).click()
+ await expect(page.getByRole('heading',{name:'My workout & diet'})).toBeVisible()
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
 })
 
 test('owner sees readable staff names and rejects a pending payment safely',async({page})=>{

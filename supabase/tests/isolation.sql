@@ -70,5 +70,21 @@ insert into plans(id,gym_id,name,duration_days,price) values('50000000-0000-4000
 insert into payments(id,gym_id,member_id,plan_id,amount,duration_days,plan_name,payment_mode,request_key,approved_start) values('70000000-0000-4000-8000-000000000009','30000000-0000-4000-8000-000000000009','40000000-0000-4000-8000-000000000009','50000000-0000-4000-8000-000000000009',1000,30,'Demo Monthly','cash','80000000-0000-4000-8000-000000000009',current_date);
 select is((select is_demo from payments where id='70000000-0000-4000-8000-000000000009'),true,'Payments in demo gym auto-stamped is_demo=true');
 select throws_ok($$update payments set is_demo=false where id='70000000-0000-4000-8000-000000000009'$$,'P0001','Demo payment cannot be reclassified as production','Demo payment cannot become production');
+-- Multi-category attendance & structured workout checks
+set local role authenticated;
+select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000002',true);
+select attendance_action('30000000-0000-4000-8000-000000000001','checkin','{"category":"staff"}');
+select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000003',true);
+select attendance_action('30000000-0000-4000-8000-000000000001','checkin','{"category":"trainer"}');
+select is((select count(*) from attendance where category='staff'),0::bigint,'Trainer cannot view staff attendance');
+select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000002',true);
+select is((select count(*) from attendance where category='trainer'),0::bigint,'Staff cannot view trainer attendance');
+select throws_ok($$select attendance_action('30000000-0000-4000-8000-000000000001','correct',jsonb_build_object('id',(select id from attendance where category='staff' limit 1),'status','present','reason','Self fix'))$$,'P0001','Owner required','Staff cannot self-correct attendance');
+select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000001',true);
+select is((select count(*) from attendance where gym_id='30000000-0000-4000-8000-000000000001' and category in ('member','staff','trainer')),3::bigint,'Owner views all 3 attendance categories');
+select attendance_action('30000000-0000-4000-8000-000000000001','correct',jsonb_build_object('id',(select id from attendance where category='staff' limit 1),'status','corrected','reason','Verified front desk shift'));
+select is((select count(*) from attendance_corrections where gym_id='30000000-0000-4000-8000-000000000001'),1::bigint,'Attendance correction audited');
+select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000004',true);
+select throws_ok($$select workout_command('30000000-0000-4000-8000-000000000001','plan_save','{"member":"40000000-0000-4000-8000-000000000001","title":"Hack","content":[]}')$$,'P0001','Unauthorized','Member cannot modify trainer workout plan');
 select * from finish();
 rollback;

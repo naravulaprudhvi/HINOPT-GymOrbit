@@ -1,6 +1,6 @@
 import {z} from 'zod'
 export const uuid=z.uuid()
-export const command=z.object({gym:uuid,action:z.enum(['onboard','tenant','subscription','settings','role','member','plan','active','freeze','resume','request','confirm','reject','checkin','reminder','workout','diet','preferences','push','wa_link','closure','announcement','asset','correction','messaging_consent','wa_unlink']),payload:z.record(z.string(),z.unknown())})
+export const command=z.object({gym:uuid,action:z.enum(['onboard','tenant','subscription','settings','role','member','plan','active','freeze','resume','request','confirm','reject','checkin','reminder','workout','diet','preferences','push','wa_link','closure','announcement','asset','correction','messaging_consent','wa_unlink','att_checkin','att_checkout','att_record','att_correct','wk_template_save','wk_template_delete','wk_plan_save','wk_plan_archive','wk_plan_reassign','wk_log_save','wk_log_feedback']),payload:z.record(z.string(),z.unknown())})
 export function reminder(phone:string,name:string,days:number,gym:string,price:number){
  if(!/^\+[1-9]\d{7,14}$/.test(phone)) throw Error('International phone number required')
  const when=days<0?'expired '+Math.abs(days)+' days ago':days===0?'expires today':'expires in '+days+' days'

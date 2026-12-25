@@ -41,8 +41,13 @@ All authenticated HTTP endpoints accept a Supabase access token in the Authoriza
 | confirm, reject | id, verified=true for confirmation, optional approved start date | Desk staff |
 | correction | id, amount, mode, reference, reason, key, verified | Owner |
 | checkin | member, entrance gym UUID for self check-in | Desk staff or authorized active member |
+| att_checkin, att_checkout | category (`member`/`staff`/`trainer`), member or self, optional entrance gym UUID | Desk staff for members; active member/staff/trainer for self |
+| att_record, att_correct | category, member/user, date, status, mandatory 5+ char reason; or attendance id, status, reason | Owner |
 | reminder | member, event opened or manually_sent | Desk staff |
 | workout, diet | member, title, content array, optional private diet attachment path | Assigned trainer or owner |
+| wk_template_save, wk_template_delete | name, goal, experience_level, weekly_days, schedule; or template id | Assigned trainer or owner |
+| wk_plan_save, wk_plan_archive, wk_plan_reassign | member, title, goal, experience_level, start_date, end_date, weekly_days, status, content; or plan id; or member + trainer | Assigned trainer or owner (reassign: Owner only) |
+| wk_log_save, wk_log_feedback | plan id, session_date, day_of_week, status (`in_progress`/`completed`), completed_exercises, notes; or log id + feedback | Member (self logs) / Assigned trainer or owner (feedback) |
 | preferences, push | member, enabled and time, or browser subscription | The member |
 | announcement, closure | key and member-visible message | Owner |
 | wa_link, wa_unlink | member for linking | The signed-in member |

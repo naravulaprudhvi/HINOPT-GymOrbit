@@ -260,11 +260,18 @@ export async function buildAssistantReply(opts: {
   }
 
   if (cmd === 'workout') {
-    const {data: wp} = await db.from('workout_plans').select('title,content,updated_at').eq('gym_id', gymId).eq('member_id', memberId).maybeSingle()
+    const {data: wp} = await db.from('workout_plans').select('title,goal,experience_level,content,feedback,updated_at').eq('gym_id', gymId).eq('member_id', memberId).eq('status', 'active').maybeSingle()
     if (!wp) return {body: 'No workout schedule assigned yet. Ask your trainer to assign one.', message_type: 'text', metadata: {buttons: [{id: 'trainer', label: 'My Trainer'}, {id: 'menu', label: 'Main Menu'}]}}
-    const items = (wp.content as Record<string, string>[]).slice(0, 7).map(e => `• ${e.day}: ${e.exercise || 'Rest'}${e.sets ? ` (${e.sets}x${e.repetitions || ''})` : ''}`).join('\n')
+    const items = (wp.content as Record<string, unknown>[]).slice(0, 7).map(e => {
+      if (Array.isArray(e.exercises)) {
+        if (e.rest_day) return `• ${e.day}: Rest (${e.focus || 'Recovery'})`
+        const exNames = (e.exercises as {name?: string; sets?: string; reps?: string}[]).map(x => `${x.name || ''}${x.sets ? ` ${x.sets}x${x.reps || ''}` : ''}`).filter(Boolean).join(', ')
+        return `• ${e.day} (${e.focus || 'Training'}): ${exNames || 'Scheduled'}`
+      }
+      return `• ${e.day}: ${e.exercise || 'Rest'}${e.sets ? ` (${e.sets}x${e.repetitions || ''})` : ''}`
+    }).join('\n')
     return {
-      body: `Workout Plan: ${wp.title}\n${items || 'No exercises listed.'}`,
+      body: `Workout Plan: ${wp.title}${wp.goal ? ` (${wp.goal})` : ''}\n${items || 'No exercises listed.'}${wp.feedback ? `\nTrainer note: ${wp.feedback}` : ''}`,
       message_type: 'text',
       metadata: {buttons: [{id: 'diet', label: 'Diet Plan'}, {id: 'menu', label: 'Main Menu'}]}
     }

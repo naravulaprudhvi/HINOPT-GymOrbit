@@ -38,4 +38,12 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;gap
 .sim-composer{display:flex;gap:8px}
 .sim-composer input{flex:1}
 @media(max-width:850px){.sim-layout{grid-template-columns:1fr}.sim-list{max-height:220px}.sim-bubble{max-width:94%}}
+.att-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:12px}
+.att-day{border:1px solid var(--line);border-radius:8px;padding:8px 4px;text-align:center;font-size:12px;font-weight:600;background:var(--bg)}
+.att-day.present,.att-day.checked_in,.att-day.checked_out,.att-day.corrected{background:#dcefdc;color:#27573a;border-color:#97c997}
+.att-day.absent{background:#f9e0d9;color:#7e352c}
+.att-day.leave{background:#f7ecc9;color:#73551e}
+.timer-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--soft);margin:10px 0}
+.ex-inputs{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ex-inputs input{width:92px;padding:6px 8px;font-size:13px}
 

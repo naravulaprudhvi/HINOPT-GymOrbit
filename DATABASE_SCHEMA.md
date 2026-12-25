@@ -9,8 +9,8 @@ Apply files under `supabase/migrations` in numeric order. Postgres assigns UUIDs
 | memberships, membership_freezes | Historical paid terms, saved price, freeze and resume periods |
 | payments, renewal_requests | Cash/UPI requests and verification state. The view selects pending payments from the same ledger |
 | receipts, payment_corrections | Unique per-payment receipt, original sale details, immutable correction history |
-| attendance | Server timestamp, local gym date and one check-in per member per day |
-| workout_plans, diet_plans | Latest per-member weekly schedules and private diet attachment path |
+| attendance, attendance_corrections | Multi-category (`member`, `staff`, `trainer`) server-timestamped check-in/out, local gym date, status (`present`, `absent`, `leave`, `checked_in`, `checked_out`, `corrected`), and immutable owner-only correction audit trail |
+| workout_plans, workout_templates, workout_logs, diet_plans | Structured trainer-managed weekly workout schedules (one active plan per member, archived history, reusable gym templates, member session logs with partial save/resume & trainer feedback) and private diet attachment path |
 | push_subscriptions, notification_preferences | Device capabilities, consent and local reminder time |
 | notification_jobs, notification_logs | Dedupe key, attempt count, due time, completion and per-device outcome |
 | whatsapp_reminder_logs | Manual link opening and independent sending acknowledgement |
