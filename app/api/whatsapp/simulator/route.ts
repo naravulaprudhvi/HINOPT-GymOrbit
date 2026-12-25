@@ -55,7 +55,16 @@ export async function GET(req: Request) {
   const params = new URL(req.url).searchParams
   const gymId = params.get('gym') || ''
   if (!uuid.safeParse(gymId).success) return fail('Invalid gym', 400)
-  const access = await resolveAccess(who.db, who.user.id, gymId)
+  const [access, ownMemberRes, membersRes] = await Promise.all([
+    resolveAccess(who.db, who.user.id, gymId),
+    who.db.from('members').select('id').eq('gym_id', gymId).eq('user_id', who.user.id).maybeSingle(),
+    who.db
+      .from('member_directory')
+      .select('id,full_name,member_code,phone,membership_status,days_remaining,end_date,plan_name,plan_id,trainer_id')
+      .eq('gym_id', gymId)
+      .order('full_name')
+      .limit(200)
+  ])
   if (!access) return fail('Unauthorized', 403)
   if (!access.gym.is_demo && process.env.ALLOW_NON_DEMO_SIMULATOR !== 'true') {
     return fail('Simulator is restricted to demonstration gyms', 403)
@@ -63,20 +72,13 @@ export async function GET(req: Request) {
 
   let memberId = params.get('member') || ''
   if (access.role === 'member') {
-    const {data: own} = await who.db.from('members').select('id').eq('gym_id', gymId).eq('user_id', who.user.id).maybeSingle()
-    if (!own) return fail('Member record unavailable', 404)
-    memberId = own.id
+    if (!ownMemberRes.data) return fail('Member record unavailable', 404)
+    memberId = ownMemberRes.data.id
   } else if (memberId && !uuid.safeParse(memberId).success) {
     return fail('Invalid member', 400)
   }
 
-  const membersQuery = who.db
-    .from('member_directory')
-    .select('id,full_name,member_code,phone,membership_status,days_remaining,end_date,plan_name,plan_id,trainer_id')
-    .eq('gym_id', gymId)
-    .order('full_name')
-    .limit(200)
-  const {data: members, error: mErr} = await membersQuery
+  const {data: members, error: mErr} = membersRes
   if (mErr) return fail('Could not load members', 400)
 
   const selected = memberId ? members.find(m => m.id === memberId) : members[0]

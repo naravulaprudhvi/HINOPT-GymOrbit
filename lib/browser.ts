@@ -20,5 +20,5 @@ export function browser(){
  if(configErr)throw Error(configErr)
  return client??=createClient(url,key)
 }
-export async function api(path:string,body?:unknown){const {data}=await browser().auth.getSession();const res=await fetch(path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+data.session?.access_token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,cache:'no-store'});if(!res.ok)throw Error((await res.json()).error||'Request failed');return res}
+export async function api(path:string,body?:unknown,signal?:AbortSignal){const {data}=await browser().auth.getSession();const res=await fetch(path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+data.session?.access_token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,cache:'no-store',signal});if(!res.ok)throw Error((await res.json()).error||'Request failed');return res}
 export async function act(gym:string,action:string,payload:Record<string,unknown>){return (await (await api('/api/command',{gym,action,payload})).json()).id as string}
