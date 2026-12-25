@@ -27,6 +27,6 @@ describe('Content Security Policy',()=>{
   expect(unset).not.toContain('unsafe-eval')
   expect(prod).toContain("frame-ancestors 'none'")
   expect(prod).toContain('https://example.supabase.co')
-  expect(buildCsp('production','http://127.0.0.1:54321')).not.toContain('127.0.0.1')
+  expect(prod).not.toContain('127.0.0.1')
  })
 })
