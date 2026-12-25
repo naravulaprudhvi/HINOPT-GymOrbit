@@ -28,7 +28,7 @@ for(const [index,g] of gyms.entries()){
  check(await db.from('gym_users').upsert({gym_id:g.id,user_id:id,role},{onConflict:'gym_id,user_id'}))
  if(role==='member'||role==='trainer')check(await db.from('members').update(role==='member'?{user_id:id}:{trainer_id:id}).eq('gym_id',g.id).eq('member_code','GO-0010'))
  }}
-if(!existsSync('.env.local')){const vapid=webpush.generateVAPIDKeys();writeFileSync('.env.local',['APP_ORIGIN=http://localhost:3000','NEXT_PUBLIC_SUPABASE_URL='+status.API_URL,'NEXT_PUBLIC_SUPABASE_ANON_KEY='+status.ANON_KEY,'SUPABASE_SERVICE_ROLE_KEY='+status.SERVICE_ROLE_KEY,'NEXT_PUBLIC_VAPID_PUBLIC_KEY='+vapid.publicKey,'VAPID_PRIVATE_KEY='+vapid.privateKey,'VAPID_SUBJECT=mailto:local@example.test','CRON_SECRET='+randomBytes(32).toString('hex'),'WHATSAPP_ENABLED=false'].join('\n'),{mode:0o600})}
+if(!existsSync('.env.local')){const vapid=webpush.generateVAPIDKeys();writeFileSync('.env.local',['APP_ORIGIN=http://localhost:3000','NEXT_PUBLIC_SUPABASE_URL='+status.API_URL,'NEXT_PUBLIC_SUPABASE_ANON_KEY='+status.ANON_KEY,'SUPABASE_SERVICE_ROLE_KEY='+status.SERVICE_ROLE_KEY,'NEXT_PUBLIC_VAPID_PUBLIC_KEY='+vapid.publicKey,'VAPID_PRIVATE_KEY='+vapid.privateKey,'VAPID_SUBJECT=mailto:local@example.test','CRON_SECRET='+randomBytes(32).toString('hex'),'WHATSAPP_PROVIDER=mock','WHATSAPP_ENABLED=false'].join('\n'),{mode:0o600})}
 for(const [index,g] of gyms.entries()){
  const cashier=createClient(status.API_URL,status.ANON_KEY,{auth:{persistSession:false}})
  const email='owner'+(index+1)+'@example.test'
