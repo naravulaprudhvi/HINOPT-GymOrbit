@@ -1,7 +1,7 @@
 name: QA Security & Load (Isolated)
 on:
   push:
-    branches: [qa/full-ci-verification]
+    branches: [qa/full-ci-verification, qa/authenticated-load-cron]
   workflow_dispatch:
 permissions:
   contents: read
@@ -49,6 +49,30 @@ jobs:
         run: |
           mkdir -p qa-out
           docker run --rm --network host -v "$PWD/scripts:/scripts:ro" -e BASE_URL=http://127.0.0.1:3000 grafana/k6:latest run --summary-export=/dev/stdout /scripts/k6-baseline.js > qa-out/k6-summary.json
+      - name: Run k6 authenticated multi-user load test (all 5 roles, isolated localhost)
+        run: |
+          ANON_KEY="$(grep '^NEXT_PUBLIC_SUPABASE_ANON_KEY=' .env.local | cut -d= -f2-)"
+          CRON_SECRET="$(grep '^CRON_SECRET=' .env.local | cut -d= -f2-)"
+          ACCOUNTS_JSON="$(cat .local/accounts.json)"
+          docker run --rm --network host -v "$PWD/scripts:/scripts:ro" \
+            -e APP_URL=http://127.0.0.1:3000 \
+            -e SUPA_URL=http://127.0.0.1:54321 \
+            -e ANON_KEY="$ANON_KEY" \
+            -e CRON_SECRET="$CRON_SECRET" \
+            -e ACCOUNTS_JSON="$ACCOUNTS_JSON" \
+            grafana/k6:latest run --summary-export=/dev/stdout /scripts/k6-authenticated.js > qa-out/k6-auth-summary.json
+      - name: Verify post-load database integrity (no duplicate attendance rows)
+        run: |
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -c "
+            SELECT CASE WHEN EXISTS (
+              SELECT 1 FROM public.attendance WHERE category IN ('staff','trainer')
+              GROUP BY gym_id, user_id, attendance_date HAVING count(*) > 1
+            ) THEN (SELECT 1/0) ELSE 1 END AS personnel_attendance_unique_ok;
+            SELECT CASE WHEN EXISTS (
+              SELECT 1 FROM public.attendance WHERE category = 'member'
+              GROUP BY gym_id, member_id, attendance_date HAVING count(*) > 1
+            ) THEN (SELECT 1/0) ELSE 1 END AS member_attendance_unique_ok;
+          "
       - name: Run OWASP ZAP baseline scan (isolated localhost)
         run: |
           docker run --rm --network host -v "$PWD/qa-out:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://127.0.0.1:3000 -r zap-report.html -J zap-report.json -I
