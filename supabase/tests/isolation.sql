@@ -40,5 +40,26 @@ select throws_ok($$select gym_command('30000000-0000-4000-8000-000000000001','ch
 select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000003',true);
 select is((select count(*) from receipts),0::bigint,'Trainer cannot view receipts');
 select throws_ok($$select claim_push_jobs()$$,'42501',null,'Delivery worker requires service role');
+-- Hardening checks: gym_staff_directory, expired check-in, trainer/correction/consent guards
+reset role;
+insert into profiles(id,full_name,email) values('90000000-0000-4000-8000-000000000003','Coach Alex','alex@test.local') on conflict(id) do update set full_name=excluded.full_name,email=excluded.email;
+insert into memberships(gym_id,member_id,plan_id,start_date,end_date,plan_price_snapshot,plan_name) values('30000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000002','50000000-0000-4000-8000-000000000001',current_date-40,current_date-10,1900,'Monthly');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000001',true);
+select is((select full_name from gym_staff_directory('30000000-0000-4000-8000-000000000001') where user_id='90000000-0000-4000-8000-000000000003'),'Coach Alex','Owner sees readable trainer name');
+select is((select email from gym_staff_directory('30000000-0000-4000-8000-000000000001') where user_id='90000000-0000-4000-8000-000000000003'),'alex@test.local','Owner sees staff email');
+select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000002',true);
+select is((select count(*) from gym_staff_directory('30000000-0000-4000-8000-000000000001')),1::bigint,'Staff sees only active trainers');
+select is((select email from gym_staff_directory('30000000-0000-4000-8000-000000000001') limit 1),null,'Staff does not see trainer email');
+select throws_ok($$select gym_command('30000000-0000-4000-8000-000000000001','checkin','{"member":"40000000-0000-4000-8000-000000000002"}')$$,'P0001','Active membership required','Expired member check-in denied');
+select throws_ok($$select messaging_consent('30000000-0000-4000-8000-000000000001',true)$$,'P0001','Owner required','Staff cannot change messaging consent');
+select throws_ok($$select correct_payment('30000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','{}')$$,'P0001','Owner required','Staff cannot correct payments');
+select throws_ok($$select disconnect_whatsapp('30000000-0000-4000-8000-000000000001')$$,'P0001','Member required','Staff cannot disconnect member WhatsApp');
+select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000003',true);
+select is((select count(*) from gym_staff_directory('30000000-0000-4000-8000-000000000001')),0::bigint,'Trainer cannot list staff directory');
+select gym_command('30000000-0000-4000-8000-000000000001','workout','{"member":"40000000-0000-4000-8000-000000000001","title":"Push","content":[{"day":"Monday","exercise":"Press"}]}');
+select throws_ok($$select gym_command('30000000-0000-4000-8000-000000000001','workout','{"member":"40000000-0000-4000-8000-000000000002","title":"Nope","content":[]}')$$,'P0001','Unauthorized operation','Trainer cannot update unassigned member workout');
+select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000004',true);
+select is((select count(*) from gym_staff_directory('30000000-0000-4000-8000-000000000001')),0::bigint,'Member cannot list staff directory');
 select * from finish();
 rollback;

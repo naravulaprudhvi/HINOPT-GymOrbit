@@ -1,0 +1,69 @@
+import {test,expect} from '@playwright/test'
+import {readFileSync} from 'node:fs'
+import {parseEnv} from 'node:util'
+import {createClient} from '@supabase/supabase-js'
+
+const accounts=JSON.parse(readFileSync('.local/accounts.json','utf8'))
+
+test('trainer manages assigned workout schedule and has scoped navigation',async({page})=>{
+ const cspErrors:string[]=[]
+ page.on('console',m=>{if(m.type()==='error'&&/Content Security Policy/i.test(m.text()))cspErrors.push(m.text())})
+ await page.goto('/')
+ await page.getByLabel('Email address').fill('trainer1@example.test')
+ await page.getByLabel('Password',{exact:true}).fill(accounts['trainer1@example.test'])
+ await page.getByRole('button',{name:'Sign in'}).click()
+ await expect(page.getByRole('heading',{name:'Member directory'})).toBeVisible()
+ await expect(page.getByRole('button',{name:'Payments',exact:true})).toHaveCount(0)
+ await expect(page.getByRole('button',{name:'Receipts',exact:true})).toHaveCount(0)
+ await expect(page.getByRole('button',{name:'Mira Shah'})).toBeVisible()
+ await page.getByRole('button',{name:'Training plans',exact:true}).click()
+ await page.getByRole('button',{name:'Edit weekly schedule'}).click()
+ await page.getByLabel('Plan title',{exact:true}).fill('Strength Foundations')
+ await page.getByLabel('Monday · exercise',{exact:true}).fill('Goblet Squat')
+ await page.getByRole('button',{name:'Save',exact:true}).click()
+ await expect(page.locator('article').first()).toContainText('Strength Foundations')
+ expect(cspErrors).toEqual([])
+})
+
+test('owner sees readable staff names and rejects a pending payment safely',async({page})=>{
+ const env=parseEnv(readFileSync('.env.local','utf8'))
+ if(env.NEXT_PUBLIC_SUPABASE_URL!=='http://127.0.0.1:54321')throw Error('Local tests only')
+ const db=createClient(env.NEXT_PUBLIC_SUPABASE_URL,env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false}})
+ const phone='+1202'+String(Date.now()).slice(-7),name='Reject QA '+phone.slice(-5),gym='10000000-0000-4000-8000-000000000001'
+ const cspErrors:string[]=[]
+ page.on('console',m=>{if(m.type()==='error'&&/Content Security Policy/i.test(m.text()))cspErrors.push(m.text())})
+ try{
+  await page.goto('/')
+  await page.getByLabel('Email address').fill('owner1@example.test')
+  await page.getByLabel('Password',{exact:true}).fill(accounts['owner1@example.test'])
+  await page.getByRole('button',{name:'Sign in'}).click()
+  await page.getByRole('button',{name:'Gym settings',exact:true}).click()
+  await expect(page.locator('article').filter({hasText:'Gym accounts'})).toContainText('trainer 1')
+  await expect(page.locator('article').filter({hasText:'Gym accounts'})).toContainText('trainer1@example.test')
+  await page.getByRole('button',{name:'Members',exact:true}).click()
+  await page.getByRole('button',{name:'Add member'}).click()
+  await expect(page.getByLabel('Assigned trainer',{exact:true})).toContainText('trainer 1')
+  await page.getByLabel('Full name').fill(name)
+  await page.getByLabel('Mobile number with country code').fill(phone)
+  await page.getByRole('button',{name:'Save',exact:true}).click()
+  await page.getByLabel('Search members').fill(phone)
+  await page.getByRole('button',{name,exact:true}).click()
+  await page.getByRole('button',{name:'Record payment'}).click()
+  await page.getByLabel('Plan',{exact:true}).selectOption({index:0})
+  await page.getByRole('button',{name:'Submit for verification'}).click()
+  const record=page.locator('.record').filter({hasText:name})
+  await expect(record).toContainText('pending')
+  await record.getByRole('button',{name:'Review payment'}).click()
+  await page.getByRole('button',{name:'Reject payment'}).click()
+  await expect(record).toContainText('rejected')
+  expect(cspErrors).toEqual([])
+ }finally{
+  const {data:m}=await db.from('members').select('id').eq('gym_id',gym).eq('phone',phone).maybeSingle()
+  if(m){
+   for(const table of ['notification_jobs','receipts','payments','memberships','attendance']){
+    await db.from(table).delete().eq('gym_id',gym).eq('member_id',m.id)
+   }
+   await db.from('members').delete().eq('gym_id',gym).eq('id',m.id)
+  }
+ }
+})

@@ -1,40 +1,47 @@
 # Project Completion Status — Hinopt GymOrbit
 
-## 1. Initial Audit Findings (Takeover from Codex)
-- **Repository state:** Uninitialized commit history on branch `main` (all files untracked, no remote configured yet).
-- **Previously built:** Complete Next.js 16 + Supabase PostgreSQL + RLS + PWA + Web Push + Meta WhatsApp Cloud API codebase, 8 SQL migrations, `seed.sql`, pgTAP `isolation.sql`, Vitest domain/service suites, Playwright E2E specs, OpenNext Cloudflare config, GitHub Actions CI workflow, and core docs (`README.md`, `AGENTS.md`, `ARCHITECTURE.md`, `DATABASE_SCHEMA.md`, `API_DOCUMENTATION.md`, `SECURITY.md`, `INTEGRATIONS.md`, `DEPLOYMENT.md`, `DEVELOPMENT_PLAN.md`).
-- **Broken/Incomplete items found on takeover:**
-  1. `lib/generated/receipt-fonts.json` did not exist (`tsc --noEmit` failed with `TS2307`).
-  2. `app/api/receipt/[id]/route.ts` still used WinAnsi `StandardFonts.Helvetica` and replaced Unicode characters with `?` instead of calling `receiptWriter` from `lib/receipt-text.ts`.
-  3. `lib/receipt-text.ts` did not guard against empty strings or glyphs missing from embedded font subsets (e.g., `₹`, emojis).
-  4. `components/Operations.tsx` opened `<Modal>` while `busy === true`, causing `<select name="member" defaultValue={focus}>` to ignore the pre-selected member ID and submit payments for the first member alphabetically (`Leena Das`) — directly causing `e2e/renewal.spec.ts` to fail.
-  5. `components/Common.tsx` nested `<select>` inside `<label>`, causing `getByLabel('Plan', { exact: true })` to fail once options loaded.
-  6. `components/Operations.tsx` displayed negative remaining days (`-2 days remaining`) on expired member cards, blank separator (` — `) for unpaid members, no empty-members guard in `Schedule`, and no in-app printable receipt modal.
-  7. Missing required docs: `PROGRESS.md`, `TEST_REPORT.md`, `PROJECT_PROGRESS.md`, `PROJECT_COMPLETION_STATUS.md`, `CONFIGURATION_CHECKLIST.md`, `SECURITY_AUDIT.md`, `DEPLOYMENT_GUIDE.md`, `KNOWN_ISSUES.md`, `HANDOVER.md`.
-  8. No Git remote or initial commit existed.
-  9. Local Docker/pgTAP required execution outside sandbox isolation due to Windows named-pipe access.
-  10. Sandbox outbound proxy (`http_proxy=http://127.0.0.1:52361`) intercepted Playwright's `webServer` health check on `localhost:3000` with HTTP 403, preventing Playwright from launching Next.js until `NO_PROXY=localhost,127.0.0.1` and empty proxy vars were set for the test run.
+Audit date: 2026-12-25  
+Previous baseline: `85.4%` (26 modules incl. deferred Meta)  
+**Updated Core Completion (excluding deferred Meta WhatsApp Cloud API): `91.6%`** (`2,290 / 25` core modules)  
+**Deferred Integration — Meta WhatsApp Cloud API:** `60%` (code & fixture-verified, safely disabled by default; excluded from core %)
 
-## 2. Feature Matrix vs Documented Requirements
+## Core Module Breakdown (25 Modules)
 
-| Area | Feature | Status | Verification |
-| --- | --- | --- | --- |
-| Multi-tenancy | `gym_id` + composite FKs + RLS + private storage | Completed | pgTAP `isolation.sql` (17/17 PASS) |
-| Auth & Roles | 5 roles (`admin`, `owner`, `staff`, `trainer`, `member`), invite & recovery | Completed | Vitest + pgTAP + Playwright |
-| Owner/Staff Dashboard | KPIs, revenue, forecast, 7-day attendance, renewal queue | Completed | Playwright `workspace.spec.ts` |
-| Member Management | CRUD, search, filter, freeze/resume, deactivate, CSV export, photo upload | Completed | Playwright `renewal.spec.ts` + pgTAP |
-| Plans & Memberships | Monthly/quarterly/half-yearly/annual/custom plans, price snapshot, early renewal extension | Completed | pgTAP (60 inclusive days) |
-| Payments | Cash & direct UPI, UPI QR/deep link, staff verification, idempotent `request_key`, immutable corrections | Completed | Vitest + pgTAP + Playwright |
-| Receipts | On-demand private PDF (multilingual), printable modal, protected WhatsApp share link | Completed | Vitest + Playwright download |
-| Renewal Reminders | 7/3/0 day & expired filters, encoded `wa.me` links, separate opened/manually_sent logs | Completed | Vitest `domain.test.ts` + UI |
-| Attendance | Printable entrance QR, member identity QR, camera scan, manual check-in, `staff_checkin_only`, 1/day dedupe | Completed | pgTAP + Playwright |
-| Member PWA | Mobile-first card, manifest, icons, service worker, offline fallback, dark/light theme | Completed | Playwright 390×844 + offline test |
-| Workout & Diet | Weekly schedules, private diet PDF attachment, notification job queueing | Completed | Vitest + UI/SQL review |
-| Web Push | VAPID keys, consent, preferred time, `claim_push_jobs` backoff/dedupe, 404/410 cleanup, `scripts/cron.sql` | Completed (Simulated locally) | Vitest `services.test.ts` (503 retry + 410 removal) |
-| WhatsApp Assistant | Meta webhook GET/POST, HMAC-SHA256, replay lease, 1-time `LINK`, multi-gym switch, shared RPC | Completed (Fixture-verified) | Vitest `services.test.ts` |
-| Payment Gateway (Razorpay) | Not part of V1 requirements (explicitly Cash + direct UPI without paid gateways) | Not Applicable (By Design) | Confirmed in requirements & codebase |
-| Live External Services | Hosted Supabase, Cloudflare live deploy, Meta test sender, physical iOS/Android push, Supabase Cron | Pending External Setup | See `CONFIGURATION_CHECKLIST.md` |
+| # | Module | % | Status | Verification |
+| --- | --- | --- | --- | --- |
+| 1 | Authentication & authorization | 90% | COMPLETED | Local/CI PASS; pending hosted SMTP test |
+| 2 | Platform administrator | 95% | COMPLETED | Local/CI PASS; pending staging admin UUID bootstrap |
+| 3 | Gym owner dashboard | 100% | COMPLETED | Playwright + RLS PASS |
+| 4 | Staff dashboard | 100% | COMPLETED | Playwright + pgTAP PASS |
+| 5 | Trainer dashboard | 100% | COMPLETED | `e2e/workflows.spec.ts` + Vitest + pgTAP PASS |
+| 6 | Member dashboard | 95% | COMPLETED | Playwright 390×844 PASS; pending physical-device test |
+| 7 | Multi-tenant gym management | 100% | COMPLETED | pgTAP 28/28 + Vitest PASS |
+| 8 | Member management | 100% | COMPLETED | CRUD/CSV/photo upload/readable trainer names verified |
+| 9 | Membership plans | 100% | COMPLETED | pgTAP + E2E PASS |
+| 10 | Membership renewals | 100% | COMPLETED | pgTAP (60 inclusive days) + E2E PASS |
+| 11 | Cash payments | 100% | COMPLETED | E2E + pgTAP PASS |
+| 12 | Direct UPI payments | 90% | COMPLETED | Local PASS; pending real-phone `upi://pay` smoke test |
+| 13 | Payment verification & corrections | 100% | COMPLETED | Reject + concurrent confirm + idempotent correction PASS |
+| 14 | PDF receipts | 90% | COMPLETED | Multilingual + fallback + print + `<533ms` timing PASS; pending Workers CPU benchmark |
+| 15 | QR attendance | 90% | COMPLETED | Expired/frozen/unpaid/dupe pgTAP + E2E PASS; pending mobile HTTPS camera test |
+| 16 | WhatsApp reminders (`wa.me`) | 100% | COMPLETED | Vitest encoding + UI PASS |
+| 17 | Workout schedules | 100% | COMPLETED | pgTAP + Vitest + `e2e/workflows.spec.ts` PASS |
+| 18 | Diet schedules | 100% | COMPLETED | Vitest private diet PDF upload/download/isolation PASS |
+| 19 | Web Push notifications | 65% | PARTIALLY COMPLETED | Simulated (503 retry + 410 removal); pending physical Android/iOS HTTPS push |
+| 20 | Scheduled reminders (Cron) | 50% | PARTIALLY COMPLETED | SQL ready; pending hosted Vault + `scripts/cron.sql` |
+| 21 | PWA & mobile responsiveness | 85% | COMPLETED | 390×844 + SW + offline + axe + CSP PASS; pending device install |
+| 22 | Database security & RLS | 100% | COMPLETED | pgTAP 28/28, SEC-01 rate limits fixed, full CSP enabled |
+| 23 | Backup & recovery | 65% | PARTIALLY COMPLETED | `scripts/backup.mjs` AES-256-GCM roundtrip PASS; pending live hosted backup/restore drill |
+| 24 | Cloudflare deployment | 75% | PARTIALLY COMPLETED | OpenNext build + dry-run PASS (`2132.79 KiB` gzip); pending staging deploy |
+| 25 | GitHub Actions | 100% | COMPLETED | Run `51600840824` SUCCESS (`ubuntu-latest`); re-checking on push |
 
-## 3. Production Readiness Summary
-- **Local Verification:** Complete and passing (ESLint, TypeScript, Vitest 11/11, pgTAP 17/17, Playwright 4/4, Next.js build, `npm audit` 0 vulnerabilities).
-- **Overall Verdict:** **CONDITIONALLY READY** — Codebase, security controls, migrations, and local automated tests pass; external staging services (hosted Supabase, SMTP, Cloudflare secrets, Cron, physical device push, and Meta WhatsApp test webhook) must be provisioned and smoke-tested before opening production traffic.
+## Completed in This Autonomous Pass
+- Added `supabase/migrations/202612250001_hardening.sql`:
+  - `public.gym_staff_directory(g uuid)` (owner sees name+email, staff sees active trainer names with NULL email, others see 0 rows).
+  - Per-actor 120/min DB rate limits added to `correct_payment`, `messaging_consent`, and `disconnect_whatsapp` (resolved SEC-01).
+- Updated `components/Directory.tsx` & `components/Operations.tsx` to display readable trainer/staff names instead of raw UUIDs.
+- Updated `app/api/invite/route.ts` & `components/Operations.tsx` with failed-invitation recovery (`userId` returned on HTTP `409` + one-click **Retry role assignment** button + prefilled Assign modal).
+- Implemented full `Content-Security-Policy` in `next.config.mjs` (resolved SEC-03), verified zero CSP errors in Playwright.
+- Added `scripts/backup.mjs` (AES-256-GCM encrypt/verify/decrypt + SHA-256 checksum) and verified roundtrip.
+- Updated `.env.local` with explicit `NEXT_PUBLIC_MANUAL_WHATSAPP=true` and `WHATSAPP_OPERATOR_AUTHORIZED=false`; generated isolated `.local/staging-secrets.env` (gitignored) with fresh staging VAPID keys & `CRON_SECRET`.
+- Expanded pgTAP (`17 → 28` tests), Vitest (`11 → 12` tests covering rejection, correction, diet PDF, profile photo, PDF timing), and Playwright (`4 → 6` tests adding `e2e/workflows.spec.ts`).

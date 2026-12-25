@@ -1,41 +1,33 @@
 # Configuration Checklist — Hinopt GymOrbit
 
-All environment variable names below were extracted directly from the repository source code (`app/`, `lib/`, `components/`, `scripts/`, `playwright.config.ts`) and `.env.example`.
+Audit date: 2026-12-25  
+Meta WhatsApp Cloud API is **explicitly deferred** (`NEXT_PUBLIC_MANUAL_WHATSAPP=true`, `WHATSAPP_ENABLED=false`, `WHATSAPP_OPERATOR_AUTHORIZED=false`). Its code is preserved for future activation.
 
-> **Security note:** Never paste real secrets into chat, commits, screenshots, or documentation. Set local values in `.env.local` (gitignored) and production values in Cloudflare Workers Secrets / build variables.
+## Core Environment Variables (11 Required / Feature-Flagged)
 
-## Environment Variables
+| Variable Name | Purpose | Local `.env.local` | Staging Bundle (`.local/staging-secrets.env`) | Where to Set in Staging/Prod | Public / Secret |
+| --- | --- | --- | --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase API URL | Configured (local valid) | Placeholder (owner required) | Cloudflare **build** env | Public |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | RLS-scoped public key | Configured | Placeholder (owner required) | Cloudflare **build** env | Public |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-only admin key | Configured | Placeholder (owner required) | Cloudflare Worker **Secret** | **Secret** |
+| `APP_ORIGIN` | HTTPS origin & redirects | Configured (local valid) | Placeholder (owner required) | Cloudflare Worker var/secret + Vault (`gymorbit_origin`) | Public/Config |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Web Push public key | Configured | **Generated (fresh staging key)** | Cloudflare **build** env | Public |
+| `VAPID_PRIVATE_KEY` | Web Push signing key | Configured | **Generated (fresh staging key)** | Cloudflare Worker **Secret** | **Secret** |
+| `VAPID_SUBJECT` | `mailto:` ops email | Configured (local) | `mailto:` placeholder (owner required) | Cloudflare Worker var/secret | Config |
+| `CRON_SECRET` | Auth for `POST /api/jobs` | Configured (64 hex chars) | **Generated (fresh 64 hex chars)** | Cloudflare Worker **Secret** + Vault (`gymorbit_cron_secret`) | **Secret** |
+| `NEXT_PUBLIC_MANUAL_WHATSAPP` | Free `wa.me` links | Configured (`true`) | Configured (`true`) | Cloudflare **build** env | Public |
+| `WHATSAPP_ENABLED` | Meta webhook flag | Configured (`false`) | Configured (`false`) | Cloudflare Worker var | Config |
+| `WHATSAPP_OPERATOR_AUTHORIZED` | Meta cost gate | Configured (`false`) | Configured (`false`) | Cloudflare Worker var | Config |
 
-| Configuration | Exact Variable Name | Purpose | Provider | Where to Obtain | Where to Configure | Required | Visibility | Local `.env.local` Status | Test vs Production Requirement | Verification Procedure |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Supabase API URL | `NEXT_PUBLIC_SUPABASE_URL` | Connects browser & server clients to Supabase | Supabase | Supabase Dashboard → Project Settings → API (local: `http://127.0.0.1:54321`) | `.env.local`, CI build env, Cloudflare build env | Mandatory | Public | SET | Local URL for dev; HTTPS project URL for staging/prod | App loads and signs in via Supabase Auth |
-| Supabase Anon Key | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public client key scoped by RLS | Supabase | Supabase Dashboard → Project Settings → API → `anon` / `publishable` key | `.env.local`, Cloudflare build env | Mandatory | Public | SET | Local key for dev; target project anon key for prod | Browser reads succeed under RLS; unauthenticated requests fail |
-| Supabase Service Role Key | `SUPABASE_SERVICE_ROLE_KEY` | Server-only key for `/api/invite`, `/api/jobs`, `/api/whatsapp`, local bootstrap | Supabase | Supabase Dashboard → Project Settings → API → `service_role` / `secret` key | `.env.local`, Cloudflare Worker **Secret** | Mandatory | **Secret** | SET | Local key for dev; target project secret for prod | `POST /api/invite` (as owner) and `POST /api/jobs` succeed; never appears in client JS |
-| Application Origin | `APP_ORIGIN` | Allowed origin check, Auth invite/recovery redirects, WhatsApp portal links | Cloudflare / DNS | Your local URL or final custom HTTPS domain | `.env.local`, Cloudflare Worker var/secret | Mandatory | Public/Config | SET | `http://localhost:3000` locally; exact `https://...` in prod | Invite/reset emails redirect to `APP_ORIGIN`; cross-origin POST returns `403` |
-| VAPID Public Key | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Browser push subscription key | Self-generated (free) | Run `npx web-push generate-vapid-keys` locally | `.env.local`, Cloudflare build env | Mandatory for Push | Public | SET | Separate keypair per environment recommended | Member can toggle Device notifications → On in PWA |
-| VAPID Private Key | `VAPID_PRIVATE_KEY` | Signs outbound Web Push encryption payloads | Self-generated (free) | Matching private key from `npx web-push generate-vapid-keys` | `.env.local`, Cloudflare Worker **Secret** | Mandatory for Push | **Secret** | SET | Keep separate per environment | `POST /api/jobs` dispatches encrypted push without `503` |
-| VAPID Subject | `VAPID_SUBJECT` | Contact URI sent in VAPID JWT header | Operator | `mailto:ops@yourdomain.com` | `.env.local`, Cloudflare Worker var/secret | Mandatory for Push | Config | SET | `mailto:local@example.test` locally; real ops email in prod | Push service accepts JWT header |
-| Cron Bearer Secret | `CRON_SECRET` | Authenticates `POST /api/jobs` from Supabase Cron | Self-generated (free) | Random 32+ byte hex (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`) | `.env.local`, Cloudflare Worker **Secret**, Supabase Vault (`gymorbit_cron_secret`) | Mandatory for scheduled push | **Secret** | SET | Unique per environment | Unauthenticated `POST /api/jobs` returns `401`; authorized returns `200` |
-| Manual WhatsApp Flag | `NEXT_PUBLIC_MANUAL_WHATSAPP` | Enables free `wa.me` deep links in UI | App config | `true` or `false` | `.env.local` (defaults `true`), Cloudflare build env | Optional | Public | UNSET (defaults `true`) | `true` recommended in V1 | Renewal queue shows `Open WhatsApp ↗` |
-| Official WhatsApp Flag | `WHATSAPP_ENABLED` | Enables `POST /api/whatsapp` processing | App config | `false` by default; `true` only after Meta setup & cost approval | `.env.local`, Cloudflare Worker var | Optional | Config | SET (`false`) | Keep `false` until staging acceptance | When `false`, signed webhook returns `{"disabled":true}` |
-| Operator Cost Authorization | `WHATSAPP_OPERATOR_AUTHORIZED` | Hard gate confirming operator approved Meta messaging | App config | `true` only after explicit cost authorization | `.env.local`, Cloudflare Worker var | Optional (required if Meta enabled) | Config | UNSET (defaults `false`) | Keep `false` unless authorized | Checked in `lib/settings.ts` `metaSettings()` |
-| Meta Graph API Version | `META_GRAPH_VERSION` | Graph API version (e.g. `v24.0`) | Meta for Developers | Meta App Dashboard → WhatsApp → API Setup | `.env.local`, Cloudflare Worker var | Optional (required if Meta enabled) | Config | UNSET | Match current dashboard version | Regex `^v[0-9]+\.[0-9]+$` |
-| Meta Phone Number ID | `META_PHONE_NUMBER_ID` | Identifies business WhatsApp sender | Meta for Developers | Meta App Dashboard → WhatsApp → API Setup | `.env.local`, Cloudflare Worker var | Optional (required if Meta enabled) | Config | UNSET | Use Meta test number for staging | Webhook filters to matching `phone_number_id` |
-| Meta Access Token | `META_ACCESS_TOKEN` | Authenticates outbound Cloud API replies | Meta for Developers | Meta System User permanent token (or temp test token) | `.env.local`, Cloudflare Worker **Secret** | Optional (required if Meta enabled) | **Secret** | UNSET | Test token for staging; System User token for prod | Graph API replies return HTTP 200 |
-| Meta App Secret | `META_APP_SECRET` | Verifies `x-hub-signature-256` HMAC on raw webhook body | Meta for Developers | Meta App Dashboard → App Settings → Basic | `.env.local`, Cloudflare Worker **Secret** | Optional (required if Meta enabled) | **Secret** | UNSET | Match target Meta App | Forged signature returns `403`; valid passes |
-| Meta Verify Token | `META_VERIFY_TOKEN` | Verifies `GET /api/whatsapp` webhook handshake | Self-generated (free) | Random secret string entered identically in Meta webhook UI | `.env.local`, Cloudflare Worker **Secret** | Optional (required if Meta enabled) | **Secret** | UNSET | Unique per environment | Meta dashboard webhook verification succeeds |
-| WhatsApp Assistant E.164 | `NEXT_PUBLIC_WA_ASSISTANT_E164` | Renders `Open assistant` deep link in Member Profile | Meta for Developers | Test or verified WhatsApp Business number (`+...`) | `.env.local`, Cloudflare build env | Optional (required if Meta enabled) | Public | UNSET | Test number for staging | Member profile `Open assistant` opens correct number |
-| Playwright Browser Channel | `PLAYWRIGHT_CHANNEL` | Overrides browser channel used by Playwright | Local/CI | `chrome` (default) | Shell / CI env only | Optional (Dev/CI) | Config | UNSET (defaults `chrome`) | `chrome` on Windows & Ubuntu CI | `npx playwright test` launches Chrome |
+## Deferred Meta WhatsApp Cloud API Variables (Not Required Now)
+`META_GRAPH_VERSION`, `META_PHONE_NUMBER_ID`, `META_ACCESS_TOKEN`, `META_APP_SECRET`, `META_VERIFY_TOKEN`, `NEXT_PUBLIC_WA_ASSISTANT_E164`. Keep unset while deferred.
 
-## External Services Not Implemented (By Design)
-- **Razorpay / Paid Payment Gateway:** Not required in V1. Direct Cash and UPI with manual bank verification are implemented as specified. No Razorpay env vars exist in the repository.
-- **Firebase:** Explicitly prohibited and not used.
-- **Paid Error Monitoring (e.g., Sentry):** Not integrated. Use Cloudflare Workers Observability (without logging request bodies/tokens/PII).
+## Optional Dev/CI Variable
+`PLAYWRIGHT_CHANNEL` (defaults to `chrome`).
 
-## Additional Platform Setup (Non-Env)
-- **Supabase Auth:** Disable public sign-up (`enable_signup = false`), set Site URL and Redirect URLs to `APP_ORIGIN`, configure custom SMTP for invitations and password resets.
-- **Supabase Vault + Cron:** Create `gymorbit_origin` and `gymorbit_cron_secret` in Vault, then run `scripts/cron.sql` in the target project.
-- **Supabase Storage:** Confirm private bucket `gym-private` exists (5 MiB limit; `image/png`, `image/jpeg`, `application/pdf`).
-- **Cloudflare Workers:** Set `NEXT_PUBLIC_*` at **build time** before `npm run worker`; set server secrets via `npx wrangler secret put <NAME>`.
-- **Backups:** Schedule encrypted operator backups of PostgreSQL schema/data/Auth and `gym-private` storage objects (Supabase Free tier does not include automated PITR).
-- **GitHub Actions:** Enable Actions on `https://github.com/naravulaprudhvi/HINOPT-GymOrbit.git`. CI runs entirely against local ephemeral Supabase — no production secrets required.
+## Non-Env Configurations
+- **Supabase Auth SMTP:** Configure in Supabase Dashboard → Authentication → Emails → SMTP Settings.
+- **Supabase Auth:** Disable public signup; add `APP_ORIGIN` to Site URL & Redirect URLs.
+- **Supabase Vault + Cron:** Create `gymorbit_origin` and `gymorbit_cron_secret`, then run `scripts/cron.sql`.
+- **Cloudflare Auth:** Run `npx wrangler login` before deploying.
+- **Encrypted backups:** Run `BACKUP_PASSPHRASE=... node scripts/backup.mjs encrypt <dump.sql> .local/backups`.

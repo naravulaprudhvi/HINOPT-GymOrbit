@@ -83,7 +83,7 @@ npm run dev -- -H 127.0.0.1
 ## 7. Rollback, Backup & Recovery
 - **Application rollback:** Disable Cron, then run `npx wrangler rollback` or promote the prior version in Cloudflare Workers deployments.
 - **Database changes:** Prefer forward repair migrations. Never run destructive rollbacks on live payment/receipt ledgers.
-- **Backups:** Schedule encrypted `supabase db dump` (roles, schema, data) + separate backup of `gym-private` storage objects preserving folder paths (`gym_id/member_id/file`).
+- **Backups:** Schedule encrypted `supabase db dump` (roles, schema, data) encrypted via `BACKUP_PASSPHRASE="..." node scripts/backup.mjs encrypt <dump.sql> .local/backups` (produces AES-256-GCM `.enc` + `.sha256` checksum; verify with `verify` / restore with `decrypt`), plus separate backup of `gym-private` storage objects preserving folder paths (`gym_id/member_id/file`).
 - **Restore drill:** Restore into an isolated project, verify row counts/receipt totals/RLS isolation, keep Cron & outbound messaging disabled until reconciliation completes.
 
 ## 8. Estimated Recurring Service Costs (Unverified — check current vendor pricing)
