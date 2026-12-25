@@ -17,8 +17,14 @@ Environment: Windows (`c:\HINOPT GYMORBIT\Hinopt-GymOrbit`), Node 24.24.0, local
 | E2E Browser (Playwright) | `npx playwright test --reporter=list` | **PASS** (exit `0`) | 4 specs, **8/8 tests passed** in 13.7s (0 CSP errors) |
 | OpenNext Cloudflare Build | `npm run worker` | **PASS** (exit `0`) | Worker saved to `.open-next/worker.js` |
 | Wrangler Dry-Run | `npx wrangler deploy --dry-run --outdir .local/dry-run` | **PASS** (exit `0`) | 60 assets; **8580.23 KiB / gzip 2148.69 KiB** (within Workers Free 3 MiB gzip limit) |
-| Dependency Security | `npm audit --audit-level=moderate` | **PASS** (exit `0`) | `found 0 vulnerabilities` (unchanged lockfile) |
-| GitHub Actions CI (`e45b20c`) | `Verify GymOrbit` run `51714183638` | **PASS** | `ubuntu-latest`, 3m4s (`success`) |
+| Dependency Security | `npm audit --audit-level=moderate` | **PASS** (exit `0`) | `found 0 vulnerabilities` |
+| GitHub Actions CI (`f1cf959`) | `Verify GymOrbit` run `51715959839` | **FAIL** (`e2e/simulator.spec.ts`) | Root cause: `scripts/local.mjs` omitted `WHATSAPP_PROVIDER=mock` when generating `.env.local` on clean CI runners |
+| GitHub Actions CI (`a59881e`) | `Verify GymOrbit` run `51719792335` | **PASS** (`2m43s`) | `ubuntu-latest`, fixed by adding `WHATSAPP_PROVIDER=mock` in `scripts/local.mjs` |
+
+## CI Hardening Follow-Up (2026-12-25)
+- Added explicit `WHATSAPP_PROVIDER=mock`, `WHATSAPP_ENABLED=false`, `WHATSAPP_OPERATOR_AUTHORIZED=false`, and `NEXT_PUBLIC_MANUAL_WHATSAPP=true` to both `scripts/local.mjs` (for newly generated `.env.local` files) and `.github/workflows/ci.yml` (`env:` block).
+- Fresh local re-verification executed: pgTAP **31/31**, ESLint PASS, TypeScript PASS, Vitest **16/16**, `next build` PASS, Playwright **8/8** (14.8s), OpenNext Worker build PASS, Wrangler dry-run PASS (`8580.23 KiB / gzip 2148.69 KiB`), `npm audit` **0 vulnerabilities**.
+- Note: GitHub Actions emits an informational deprecation annotation for Node 20 runtime targets on `actions/checkout@v4`, `actions/setup-node@v4`, and `supabase/setup-cli@v1` (forced to Node 24 by GitHub runners; non-blocking).
 
 ## WhatsApp Simulator & Demo Isolation Verification (`tests/simulator.test.ts` + `e2e/simulator.spec.ts`)
 - Mock provider activates cleanly with **zero** `META_*` credentials and **zero** outbound calls to `graph.facebook.com`.

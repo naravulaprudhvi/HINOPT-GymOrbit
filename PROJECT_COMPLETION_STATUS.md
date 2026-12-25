@@ -14,3 +14,4 @@ Previous core baseline: `91.6%` (`25` core modules)
 - **Platform Admin Demo Onboarding (`components/Operations.tsx`):** Added **Tenant mode: Production / Demonstration (isolated)** selector.
 - **Client Demo Documentation:** Added `DEMO_SETUP.md`, `DEMO_ACCOUNTS.md`, `DEMO_PRESENTATION_GUIDE.md`, `WHATSAPP_SIMULATOR.md`, `META_PRODUCTION_ACTIVATION.md`.
 - **Automated Tests:** pgTAP **31/31**, Vitest **16/16** (`domain` 8 + `services` 4 + `simulator` 4), Playwright **8/8** (`renewal` 1 + `workflows` 2 + `workspace` 3 + `simulator` 2).
+- **CI Resolution:** Investigated failed run `51715959839` (`f1cf959`, missing `WHATSAPP_PROVIDER=mock` in freshly generated `.env.local` inside `scripts/local.mjs`), confirmed recovery in run `51719792335` (`a59881e`, **PASS** in `2m43s`), and explicitly pinned all four WhatsApp mock/safety env flags in both `scripts/local.mjs` and `.github/workflows/ci.yml`.
