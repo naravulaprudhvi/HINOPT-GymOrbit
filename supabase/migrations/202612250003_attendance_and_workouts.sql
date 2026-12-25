@@ -77,6 +77,7 @@ select to_jsonb(metrics)||jsonb_build_object(
 -- Authorized attendance command RPC
 create or replace function public.attendance_action(g uuid, action text, p jsonb) returns uuid
 language plpgsql security definer set search_path=public,pg_temp as $$
+#variable_conflict use_variable
 declare
   actor uuid := auth.uid();
   r text := private.gym_role(g);
@@ -94,7 +95,7 @@ declare
   result uuid;
 begin
   if actor is null or r is null then raise exception 'Unauthorized'; end if;
-  if (select count(*) from public.audit_logs al where al.actor=attendance_action.actor and al.created_at>now()-interval '1 minute')>=120 then
+  if (select count(*) from public.audit_logs al where al.actor=actor and al.created_at>now()-interval '1 minute')>=120 then
     raise exception 'Please wait a minute';
   end if;
   select * into strict gym_row from public.gyms where id=g;
@@ -401,6 +402,7 @@ revoke all on function private.gym_command(uuid,text,jsonb) from public, anon, a
 -- Authorized structured workout RPC
 create or replace function public.workout_command(g uuid, action text, p jsonb) returns uuid
 language plpgsql security definer set search_path=public,pg_temp as $$
+#variable_conflict use_variable
 declare
   actor uuid := auth.uid();
   r text := private.gym_role(g);
@@ -415,7 +417,7 @@ declare
   result uuid;
 begin
   if actor is null or r is null or length(p::text) > 40000 then raise exception 'Unauthorized'; end if;
-  if (select count(*) from public.audit_logs al where al.actor=workout_command.actor and al.created_at>now()-interval '1 minute')>=120 then
+  if (select count(*) from public.audit_logs al where al.actor=actor and al.created_at>now()-interval '1 minute')>=120 then
     raise exception 'Please wait a minute';
   end if;
   select * into strict gym_row from public.gyms where id=g;
