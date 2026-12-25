@@ -161,8 +161,8 @@ export function AttendanceDesk(c: Context) {
       <div className="actions">
         {(owner || staff) && <><button onClick={() => setModal('scan')}><QrCode size={15} />Scan member QR</button><button onClick={() => setModal('print')}>Entrance QR</button><button className="primary" onClick={() => setModal('checkin')}>Check in</button></>}
         {owner && <><button onClick={() => setModal('record')}><ShieldAlert size={15} />Record / mark</button><button onClick={exportCsv}><Download size={15} />Export CSV</button></>}
-        {(staff || trainer) && (!myToday ? <button className="primary" onClick={() => run(async () => { await act(gym.id, 'att_checkin', { category: role }); await load() }, 'Self check-in recorded')}><LogIn size={15} />Check in (self)</button> : !myToday.check_out_at ? <button onClick={() => run(async () => { await act(gym.id, 'att_checkout', { id: myToday.id }); await load() }, 'Self check-out recorded')}><LogOut size={15} />Check out (self)</button> : <span className="pill active">Checked out today</span>)}
-        {member && <><button className="primary" onClick={() => setModal('scan')}><QrCode size={15} />Scan entrance QR</button>{myToday && !myToday.check_out_at && <button onClick={() => run(async () => { await act(gym.id, 'att_checkout', { id: myToday.id }); await load() }, 'Checked out')}><LogOut size={15} />Check out</button>}</>}
+        {(staff || trainer) && !busy && (!myToday ? <button className="primary" onClick={() => run(async () => { await act(gym.id, 'att_checkin', { category: role }); await load() }, 'Self check-in recorded')}><LogIn size={15} />Check in (self)</button> : !myToday.check_out_at ? <button onClick={() => run(async () => { await act(gym.id, 'att_checkout', { id: myToday.id }); await load() }, 'Self check-out recorded')}><LogOut size={15} />Check out (self)</button> : <span className="pill active">Checked out today</span>)}
+        {member && <><button className="primary" onClick={() => setModal('scan')}><QrCode size={15} />Scan entrance QR</button>{!busy && myToday && !myToday.check_out_at && <button onClick={() => run(async () => { await act(gym.id, 'att_checkout', { id: myToday.id }); await load() }, 'Checked out')}><LogOut size={15} />Check out</button>}</>}
       </div>
     </div>
 
@@ -177,8 +177,8 @@ export function AttendanceDesk(c: Context) {
 
     {(member || staff || trainer) && <article>
       <div className="split">
-        <div><h2>{member ? 'This month’s visits' : 'My attendance'}</h2><small>{monthStats.visits} visit(s) this month · Today: {myToday ? myToday.status.replace('_', ' ') : 'Not checked in'}</small></div>
-        {member && !gym.staff_checkin_only && !myToday && me && <button onClick={() => run(async () => { await act(gym.id, 'att_checkin', { category: 'member', member: me.id, entrance: gym.id }); await load() }, 'Checked in')}>Quick check-in</button>}
+        <div><h2>{member ? 'This month’s visits' : 'My attendance'}</h2><small>{busy ? 'Loading attendance…' : `${monthStats.visits} visit(s) this month · Today: ${myToday ? myToday.status.replace('_', ' ') : 'Not checked in'}`}</small></div>
+        {member && !busy && !gym.staff_checkin_only && !myToday && me && <button onClick={() => run(async () => { await act(gym.id, 'att_checkin', { category: 'member', member: me.id, entrance: gym.id }); await load() }, 'Checked in')}>Quick check-in</button>}
       </div>
       {member && <div className="att-cal" aria-label="Monthly attendance calendar">
         {monthStats.cells.map(cell => <div key={cell.date} className={'att-day ' + (cell.status || 'none')} title={`${cell.date}: ${cell.status || 'no visit'}`}><span>{cell.day}</span></div>)}

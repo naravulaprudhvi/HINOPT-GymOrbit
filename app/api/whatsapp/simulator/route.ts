@@ -140,12 +140,12 @@ export async function POST(req: Request) {
   if (body.action === 'remind') {
     if (!isDesk) return fail('Staff or owner access required', 403)
     const [{data: member}, {data: plans}] = await Promise.all([
-      who.db.from('member_directory').select('id,full_name,plan_id,days_remaining').eq('gym_id', body.gym).eq('id', body.member).maybeSingle(),
+      who.db.from('member_directory').select('id,full_name,plan_id,days_remaining,membership_status').eq('gym_id', body.gym).eq('id', body.member).maybeSingle(),
       who.db.from('plans').select('id,price').eq('gym_id', body.gym)
     ])
     if (!member) return fail('Member unavailable', 404)
     const price = Number(plans?.find(p => p.id === member.plan_id)?.price || 0)
-    const text = buildExpiryReminderText(member.full_name, access.gym.name, member.days_remaining ?? 0, price)
+    const text = buildExpiryReminderText(member.full_name, access.gym.name, member.days_remaining, price, member.membership_status)
     const failed = body.simulateFailure === true
     const msg = await mock.persist({
       gym_id: body.gym,
@@ -192,7 +192,7 @@ export async function POST(req: Request) {
         member_id: m.id,
         direction: 'outbound',
         sender_label: access.gym.name + ' (Simulated)',
-        body: buildExpiryReminderText(m.full_name, access.gym.name, m.days_remaining ?? 0, price),
+        body: buildExpiryReminderText(m.full_name, access.gym.name, m.days_remaining, price, m.membership_status),
         message_type: 'reminder',
         delivery_status: failNow ? 'failed' : 'delivered',
         error_message: failNow ? 'Simulated delivery failure. Click Retry to resend.' : null,

@@ -65,14 +65,18 @@ function normalizeCommand(raw: string): string {
   return lower
 }
 
-export function buildExpiryReminderText(memberName: string, gymName: string, daysRemaining: number, renewalPrice: number): string {
+export function buildExpiryReminderText(memberName: string, gymName: string, daysRemaining: number | null, renewalPrice: number, membershipStatus?: string): string {
+  if (membershipStatus === 'unpaid' || daysRemaining === null) {
+    return `Hi ${memberName}, you do not currently have an active membership plan at ${gymName}. Reply "View Plans" to explore available plans and request activation.`
+  }
   const status =
     daysRemaining < 0
       ? `expired ${Math.abs(daysRemaining)} day${Math.abs(daysRemaining) === 1 ? '' : 's'} ago`
       : daysRemaining === 0
         ? 'expires today'
         : `expires in ${daysRemaining} day${daysRemaining === 1 ? '' : 's'}`
-  return `Hi ${memberName}, your membership at ${gymName} ${status}. Renewal amount: ${money(renewalPrice)}. Reply "Renew Now" to select a plan and request renewal.`
+  const priceLine = renewalPrice > 0 ? ` Renewal amount: ${money(renewalPrice)}.` : ''
+  return `Hi ${memberName}, your membership at ${gymName} ${status}.${priceLine} Reply "Renew Now" to select a plan and request renewal.`
 }
 
 /**
