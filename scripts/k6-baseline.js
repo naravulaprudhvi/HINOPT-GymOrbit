@@ -26,7 +26,8 @@ export default function runBaseline() {
   check(health, { 'health 200': (r) => r.status === 200 })
 
   const unauth = http.post(`${BASE_URL}/api/command`, '{}', {
-    headers: { 'Content-Type': 'application/json' }
+    headers: { 'Content-Type': 'application/json' },
+    responseCallback: http.expectedStatuses(401)
   })
   check(unauth, { 'command 401': (r) => r.status === 401 })
 
