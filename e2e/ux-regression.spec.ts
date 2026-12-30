@@ -152,6 +152,7 @@ for(const [role,email,heading] of a11yRoles){
   expect(light.violations,`${role} light mode axe violations`).toEqual([])
   await page.getByLabel('Toggle theme').click()
   await expect(page.locator('.shell')).toHaveAttribute('data-dark','true')
+  await page.waitForTimeout(250)
   const dark=await new AxeBuilder({page}).analyze()
   expect(dark.violations,`${role} dark mode axe violations`).toEqual([])
  })
