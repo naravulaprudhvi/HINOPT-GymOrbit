@@ -4,7 +4,7 @@ import { CalendarCheck, Download, LogIn, LogOut, QrCode, Search, ShieldAlert } f
 import { act, browser } from '@/lib/browser'
 import { csvCell } from '@/lib/domain'
 import type { Context, Member } from '@/lib/model'
-import { Empty, Fields, Modal, Pill, Qr, Scanner } from './Common'
+import { Empty, Fields, Modal, Pill, Qr, Scanner, Skeleton } from './Common'
 
 interface AttRow {
   id: string; member_id: string | null; user_id: string | null; category: 'member' | 'staff' | 'trainer';
@@ -224,7 +224,7 @@ export function AttendanceDesk(c: Context) {
         <label>To<input type="date" value={toDate} onChange={e => setToDate(e.target.value)} /></label>
       </div>}
 
-      {busy ? <Empty>Loading attendance…</Empty> : tab === 'corrections' ? <>
+      {busy ? <Skeleton rows={4} label="Loading attendance…"/> : tab === 'corrections' ? <>
         {corrections.map(cr => <div className="record" key={cr.id}><div><b>{cr.reason}</b><small>{cr.original.status || '—'} → {cr.revised.status || '—'} · {cr.created_at.slice(0, 16).replace('T', ' ')}</small></div></div>)}
         {!corrections.length && <Empty>No attendance corrections recorded.</Empty>}
       </> : <>

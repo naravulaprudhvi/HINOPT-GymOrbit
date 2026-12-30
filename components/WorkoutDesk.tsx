@@ -4,7 +4,7 @@ import {Archive,CheckCircle2,Clock,Dumbbell,FileText,Pause,Play,Plus,RotateCcw,T
 import {act,browser} from '@/lib/browser'
 import type {Context,Member} from '@/lib/model'
 import {DAYS_OF_WEEK,STARTER_TEMPLATES,type ExerciseType,type WorkoutDay,type WorkoutExercise} from '@/lib/workout-templates'
-import {Empty,Fields,Modal,Pill} from './Common'
+import {Empty,Fields,Modal,Pill,Skeleton} from './Common'
 
 interface WorkoutPlanRow{
   id:string;member_id:string;trainer_id:string;title:string;goal?:string;experience_level?:string;
@@ -106,7 +106,6 @@ export function WorkoutDesk(c:Context){
       if(dRes.error)throw dRes.error
       const mList=(mRes.data||[]) as Member[]
       setMembers(mList)
-      setSelectedMemberId(prev=>prev||mList[0]?.id||'')
       setPlans((wRes.data||[]) as WorkoutPlanRow[])
       setDiets((dRes.data||[]) as DietPlanRow[])
       setLogs((lRes.data||[]) as WorkoutLogRow[])
@@ -227,7 +226,7 @@ export function WorkoutDesk(c:Context){
       <button className={tab==='progress'?'primary':''} onClick={()=>setTab('progress')}>Progress &amp; feedback</button>
     </div>
 
-    {busy?<Empty>Loading schedules…</Empty>:<>
+    {busy?<Skeleton rows={4} label="Loading schedules…"/>:<>
       {tab==='plans'&&member&&(myActivePlan?<>
         <article>
           <div className="split">
