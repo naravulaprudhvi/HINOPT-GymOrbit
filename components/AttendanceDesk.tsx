@@ -118,13 +118,15 @@ export function AttendanceDesk(c: Context) {
     const mine = rows.filter(r => (member ? r.category === 'member' : r.user_id === myId) && r.attendance_date.startsWith(monthPrefix))
     const byDate = new Map(mine.map(r => [r.attendance_date, r.status]))
     const [y, m] = monthPrefix.split('-').map(Number)
+    const monthLabel = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 1)))
+    const leading = new Date(Date.UTC(y, m - 1, 1)).getUTCDay()
     const daysInMonth = new Date(y, m, 0).getDate()
     const cells = Array.from({ length: daysInMonth }, (_, i) => {
       const d = monthPrefix + '-' + String(i + 1).padStart(2, '0')
       return { date: d, day: i + 1, status: byDate.get(d) || '' }
     })
     const visits = mine.filter(r => ['present', 'checked_in', 'checked_out', 'corrected'].includes(r.status)).length
-    return { visits, cells }
+    return { visits, cells, monthLabel, leading }
   }, [rows, member, myId, todayLocal])
 
   const origin = typeof location === 'undefined' ? '' : location.origin
@@ -168,21 +170,37 @@ export function AttendanceDesk(c: Context) {
 
     {error && <div role="alert" className="error">{error}</div>}
 
+    <div className="hint">
+      {(owner || staff) && <><strong>How check-in works:</strong> <b>Check in</b> records a member manually. <b>Scan member QR</b> scans the QR on a member&rsquo;s phone card. <b>Entrance QR</b> prints the door QR for members to scan themselves.{staff && <> <b>Check in (self)</b> records your own staff shift.</>}{owner && <> <b>Record / mark</b> logs a backdated status with a mandatory audit reason.</>}</>}
+      {trainer && <><strong>How attendance works:</strong> <b>Check in (self)</b> records your own shift. You can view member check-ins below (filter by <b>Assigned only</b>); staff and other trainers&rsquo; attendance stays private.</>}
+      {member && <><strong>How check-in works:</strong> Use <b>Scan entrance QR</b> with your camera on the printed QR at the gym door{!gym.staff_checkin_only && <>, or tap <b>Quick check-in</b> to record today&rsquo;s visit directly</>}. To have reception check you in, show the QR on your <b>Membership card</b>.</>}
+    </div>
+
     {owner && <div className="metrics">
-      <div className="metric"><CalendarCheck size={18} /><small>Members today</small><strong>{todayCounts.members}</strong></div>
-      <div className="metric"><CalendarCheck size={18} /><small>Staff today</small><strong>{todayCounts.staff}</strong></div>
-      <div className="metric"><CalendarCheck size={18} /><small>Trainers today</small><strong>{todayCounts.trainers}</strong></div>
-      <div className="metric"><ShieldAlert size={18} /><small>Corrections logged</small><strong>{corrections.length}</strong></div>
+      <div className="metric"><CalendarCheck size={18} /><small>Members today</small><strong>{busy ? '—' : todayCounts.members}</strong></div>
+      <div className="metric"><CalendarCheck size={18} /><small>Staff today</small><strong>{busy ? '—' : todayCounts.staff}</strong></div>
+      <div className="metric"><CalendarCheck size={18} /><small>Trainers today</small><strong>{busy ? '—' : todayCounts.trainers}</strong></div>
+      <div className="metric"><ShieldAlert size={18} /><small>Corrections logged</small><strong>{busy ? '—' : corrections.length}</strong></div>
     </div>}
 
     {(member || staff || trainer) && <article>
       <div className="split">
-        <div><h2>{member ? 'This month’s visits' : 'My attendance'}</h2><small>{busy ? 'Loading attendance…' : `${monthStats.visits} visit(s) this month · Today: ${myToday ? myToday.status.replace('_', ' ') : 'Not checked in'}`}</small></div>
+        <div><h2>{member ? `This month’s visits · ${monthStats.monthLabel}` : 'My attendance'}</h2><small>{busy ? 'Loading attendance…' : `${monthStats.visits} visit(s) this month · Today: ${myToday ? myToday.status.replace('_', ' ') : 'Not checked in'}`}</small></div>
         {member && !busy && !gym.staff_checkin_only && !myToday && me && <button onClick={() => run(async () => { await act(gym.id, 'att_checkin', { category: 'member', member: me.id, entrance: gym.id }); await load() }, 'Checked in')}>Quick check-in</button>}
       </div>
-      {member && <div className="att-cal" aria-label="Monthly attendance calendar">
-        {monthStats.cells.map(cell => <div key={cell.date} className={'att-day ' + (cell.status || 'none')} title={`${cell.date}: ${cell.status || 'no visit'}`}><span>{cell.day}</span></div>)}
-      </div>}
+      {member && <>
+        <div className="cal-head" aria-hidden="true">{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => <span key={d}>{d}</span>)}</div>
+        <div className="att-cal" aria-label={`Monthly attendance calendar for ${monthStats.monthLabel}`}>
+          {Array.from({ length: monthStats.leading }).map((_, i) => <div key={'b' + i} className="att-day blank" aria-hidden="true" />)}
+          {monthStats.cells.map(cell => <div key={cell.date} className={'att-day ' + (cell.status || 'none')} title={`${cell.date}: ${cell.status || 'no visit'}`}><span>{cell.day}</span></div>)}
+        </div>
+        <div className="cal-legend">
+          <span><i className="cal-swatch present" />Present / checked in</span>
+          <span><i className="cal-swatch absent" />Absent</span>
+          <span><i className="cal-swatch leave" />Leave</span>
+          <span><i className="cal-swatch" />No visit</span>
+        </div>
+      </>}
     </article>}
 
     <article>
@@ -197,7 +215,7 @@ export function AttendanceDesk(c: Context) {
           <button className={tab === 'member' ? 'primary' : ''} onClick={() => setTab('member')}>Member attendance</button>
           <button className={tab === 'mine' ? 'primary' : ''} onClick={() => setTab('mine')}>My attendance</button>
         </>}
-        {trainer && tab === 'member' && <label className="sim-check"><input type="checkbox" checked={assignedOnly} onChange={e => setAssignedOnly(e.target.checked)} />Assigned only</label>}
+        {trainer && tab === 'member' && <label className="inline-check"><input type="checkbox" checked={assignedOnly} onChange={e => setAssignedOnly(e.target.checked)} />Assigned only</label>}
       </div>
 
       {tab !== 'corrections' && <div className="filters">
@@ -226,7 +244,7 @@ export function AttendanceDesk(c: Context) {
       {modal === 'scan' && <Scanner onRead={v => run(() => scanQr(v), 'Check-in recorded')} />}
       {modal === 'print' && <div className="print-card"><h3>{gym.name}</h3><Qr value={entrance} label="Entrance QR" /><p>Scan to check in</p><button onClick={() => window.print()}>Print entrance QR</button></div>}
       {modal === 'entrance' && me && <button className="primary" onClick={() => run(async () => { await act(gym.id, 'att_checkin', { category: 'member', member: me.id, entrance: focus }); setModal(''); await load() }, 'Check-in recorded')}>Check in at {gym.name}</button>}
-      {modal === 'checkin' && (busy && !members.length ? <Empty>Loading members…</Empty> : <Fields label="Check in" fields={[{ name: 'member', label: 'Member', options: members.map(m => [m.id, m.full_name + ' · ' + m.member_code]) }]} submit={v => run(async () => { await act(gym.id, 'att_checkin', { category: 'member', member: v.member }); setModal(''); await load() }, 'Check-in recorded')} />)}
+      {modal === 'checkin' && (busy && !members.length ? <Empty>Loading members…</Empty> : <Fields label="Check in" fields={[{ name: 'member', label: 'Member', options: [['', 'Select a member…'] as [string, string], ...members.map<[string, string]>(m => [m.id, m.full_name + ' · ' + m.member_code])] }]} submit={v => run(async () => { await act(gym.id, 'att_checkin', { category: 'member', member: v.member }); setModal(''); await load() }, 'Check-in recorded')} />)}
       {modal === 'record' && <Fields label="Save record" fields={[{ name: 'category', label: 'Category', options: [['member', 'Member'], ['staff', 'Staff'], ['trainer', 'Trainer']] }, { name: 'member', label: 'Member (if Member category)', optional: true, options: [['', 'Select member'], ...members.map<[string, string]>(m => [m.id, m.full_name + ' · ' + m.member_code])] }, { name: 'user', label: 'Staff / Trainer (if Staff/Trainer category)', optional: true, options: [['', 'Select personnel'], ...personnel.filter(p => p.role === 'staff' || p.role === 'trainer').map<[string, string]>(p => [p.user_id, p.full_name + ' (' + p.role + ')'])] }, { name: 'date', label: 'Date', type: 'date', value: todayLocal }, { name: 'status', label: 'Status', options: [['present', 'Present'], ['absent', 'Absent'], ['leave', 'Leave'], ['checked_in', 'Checked in'], ['checked_out', 'Checked out']] }, { name: 'reason', label: 'Reason (required, 5+ chars)' }]} submit={v => run(async () => { await act(gym.id, 'att_record', v); setModal(''); await load() }, 'Attendance recorded')} />}
       {modal === 'correct' && picked && <Fields label="Apply correction" fields={[{ name: 'status', label: 'Updated status', value: picked.status, options: [['corrected', 'Corrected'], ['present', 'Present'], ['absent', 'Absent'], ['leave', 'Leave'], ['checked_in', 'Checked in'], ['checked_out', 'Checked out']] }, { name: 'reason', label: 'Correction reason (required, 5+ chars)' }]} submit={v => run(async () => { await act(gym.id, 'att_correct', { id: picked.id, ...v }); setModal(''); setPicked(null); await load() }, 'Attendance corrected')} />}
     </Modal>}

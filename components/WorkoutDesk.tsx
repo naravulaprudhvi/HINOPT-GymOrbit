@@ -55,6 +55,7 @@ export function WorkoutDesk(c:Context){
   const [logs,setLogs]=useState<WorkoutLogRow[]>([])
   const [busy,setBusy]=useState(true)
   const [error,setError]=useState('')
+  const [planErr,setPlanErr]=useState('')
   const [modal,setModal]=useState<''|'plan'|'template'|'diet'|'reassign'|'feedback'>('')
   const [selectedMemberId,setSelectedMemberId]=useState('')
   const [editingPlan,setEditingPlan]=useState<WorkoutPlanRow|null>(null)
@@ -210,10 +211,10 @@ export function WorkoutDesk(c:Context){
     <div className="titlebar">
       <div><h1>{member?'My workout & diet':'Workout & diet scheduling'}</h1><p>{member?'Track daily exercises, log sets/reps, and view trainer feedback.':'Create reusable templates, assign personalized plans, and review completion.'}</p></div>
       {(owner||trainer)&&<div className="actions">
-        <button className="primary" onClick={()=>openPlanEditor(selectedMemberId||members[0]?.id||'',activePlans.find(p=>p.member_id===(selectedMemberId||members[0]?.id)))}><Plus size={15}/>Edit weekly schedule</button>
-        <button onClick={()=>{setEditingTpl(null);setPTitle('');setPGoal('general_fitness');setPLevel('beginner');setPDaysCount(3);setPSchedule(normalizeDays([]));setModal('template')}}>New template</button>
-        <button onClick={()=>setModal('diet')}>Edit diet schedule</button>
-        {owner&&<button onClick={()=>setModal('reassign')}><UserCheck size={15}/>Reassign trainer</button>}
+        <button className="primary" onClick={()=>openPlanEditor('',null)}><Plus size={15}/>Edit weekly schedule</button>
+        <button className="subtle" onClick={()=>{setEditingTpl(null);setPTitle('');setPGoal('general_fitness');setPLevel('beginner');setPDaysCount(3);setPSchedule(normalizeDays([]));setModal('template')}}>New template</button>
+        <button className="subtle" onClick={()=>setModal('diet')}>Edit diet schedule</button>
+        {owner&&<button className="subtle" onClick={()=>setModal('reassign')}><UserCheck size={15}/>Reassign trainer</button>}
       </div>}
     </div>
 
@@ -336,7 +337,7 @@ export function WorkoutDesk(c:Context){
 
     {modal==='plan'&&<Modal title={editingPlan?'Edit workout plan':'Create workout plan'} close={()=>setModal('')}>
       {!members.length?<Empty>No assigned members available.</Empty>:<div className="fields">
-        <label>Member<select value={selectedMemberId} onChange={e=>setSelectedMemberId(e.target.value)}>{members.map(m=><option key={m.id} value={m.id}>{m.full_name} · {m.member_code}</option>)}</select></label>
+        <label htmlFor="wk-member">Member</label><select id="wk-member" required value={selectedMemberId} onChange={e=>{setSelectedMemberId(e.target.value);setPlanErr('')}}><option value="">Select a member…</option>{members.map(m=><option key={m.id} value={m.id}>{m.full_name} · {m.member_code}</option>)}</select>
         <label>Load starter or gym template<select defaultValue="" onChange={e=>{if(e.target.value)applyStarterTemplate(e.target.value)}}><option value="">Choose a template…</option>{templates.map(t=><option key={t.id} value={t.id}>{t.name} (Gym)</option>)}{STARTER_TEMPLATES.map(t=><option key={t.key} value={t.key}>{t.name}</option>)}</select></label>
         <label htmlFor="wk-plan-title">Plan title</label><input id="wk-plan-title" value={pTitle} onChange={e=>setPTitle(e.target.value)} placeholder="e.g. Strength Foundations" required/>
         <div className="cols">
@@ -354,14 +355,14 @@ export function WorkoutDesk(c:Context){
           <label>Training focus<input value={pSchedule[activeDayIdx].focus} onChange={e=>updateDayField(activeDayIdx,'focus',e.target.value)}/></label>
           {!pSchedule[activeDayIdx].rest_day&&<>
             <label>Warm-up instructions<input value={pSchedule[activeDayIdx].warmup} onChange={e=>updateDayField(activeDayIdx,'warmup',e.target.value)}/></label>
-            {pSchedule[activeDayIdx].exercises.map((ex,exIdx)=><div className="record" key={exIdx}>
-              <input aria-label={pSchedule[activeDayIdx].day+' · exercise'} placeholder="Exercise name" value={ex.name} onChange={e=>updateExercise(activeDayIdx,exIdx,{name:e.target.value})}/>
-              <select value={ex.type} onChange={e=>updateExercise(activeDayIdx,exIdx,{type:e.target.value as ExerciseType})}><option value="strength">Strength</option><option value="cardio">Cardio</option><option value="mobility">Mobility</option><option value="recovery">Recovery</option></select>
-              <input placeholder="Muscle" value={ex.muscle_group} onChange={e=>updateExercise(activeDayIdx,exIdx,{muscle_group:e.target.value})}/>
-              <input placeholder="Sets" value={ex.sets||''} onChange={e=>updateExercise(activeDayIdx,exIdx,{sets:e.target.value})}/>
-              <input placeholder="Reps" value={ex.reps||''} onChange={e=>updateExercise(activeDayIdx,exIdx,{reps:e.target.value})}/>
-              <input type="number" placeholder="Rest (s)" value={ex.rest_seconds??60} onChange={e=>updateExercise(activeDayIdx,exIdx,{rest_seconds:Number(e.target.value)})}/>
-              <button type="button" onClick={()=>removeExercise(activeDayIdx,exIdx)}>Remove</button>
+            {pSchedule[activeDayIdx].exercises.map((ex,exIdx)=><div className="ex-grid" key={exIdx}>
+              <label className="ex-name">{pSchedule[activeDayIdx].day+' · exercise'}<input placeholder="Exercise name" value={ex.name} onChange={e=>updateExercise(activeDayIdx,exIdx,{name:e.target.value})}/></label>
+              <label>Type<select value={ex.type} onChange={e=>updateExercise(activeDayIdx,exIdx,{type:e.target.value as ExerciseType})}><option value="strength">Strength</option><option value="cardio">Cardio</option><option value="mobility">Mobility</option><option value="recovery">Recovery</option></select></label>
+              <label>Muscle group<input placeholder="e.g. Legs" value={ex.muscle_group} onChange={e=>updateExercise(activeDayIdx,exIdx,{muscle_group:e.target.value})}/></label>
+              <label>Sets<input placeholder="3" value={ex.sets||''} onChange={e=>updateExercise(activeDayIdx,exIdx,{sets:e.target.value})}/></label>
+              <label>Reps / Time<input placeholder="10" value={ex.reps||''} onChange={e=>updateExercise(activeDayIdx,exIdx,{reps:e.target.value})}/></label>
+              <label>Rest (s)<input type="number" placeholder="60" value={ex.rest_seconds??60} onChange={e=>updateExercise(activeDayIdx,exIdx,{rest_seconds:Number(e.target.value)})}/></label>
+              <button type="button" className="danger" onClick={()=>removeExercise(activeDayIdx,exIdx)}>Remove</button>
             </div>)}
             {pSchedule[activeDayIdx].exercises.length===0&&<label htmlFor="wk-quick-ex">{pSchedule[activeDayIdx].day} · exercise</label>}
             {pSchedule[activeDayIdx].exercises.length===0&&<input id="wk-quick-ex" placeholder="Add first exercise (e.g. Goblet Squat)" onChange={e=>{if(e.target.value)setPSchedule(prev=>prev.map((d,i)=>i===activeDayIdx?{...d,rest_day:false,exercises:[{name:e.target.value,muscle_group:'General',order:1,type:'strength',sets:'3',reps:'10',rest_seconds:60}]}:d))}}/>}
@@ -369,7 +370,8 @@ export function WorkoutDesk(c:Context){
             <label>Cool-down instructions<input value={pSchedule[activeDayIdx].cooldown} onChange={e=>updateDayField(activeDayIdx,'cooldown',e.target.value)}/></label>
           </>}
         </div>}
-        <button className="primary" onClick={()=>run(async()=>{if(!pTitle.trim())throw Error('Plan title is required.');await act(gym.id,'wk_plan_save',{id:editingPlan?.id,member:selectedMemberId,title:pTitle,goal:pGoal,experience_level:pLevel,start_date:pStart,end_date:pEnd||null,weekly_days:pDaysCount,status:'active',content:pSchedule});setModal('');await load()},'Workout plan saved')}>Save</button>
+        {planErr&&<p role="alert" className="error">{planErr}</p>}
+        <button className="primary" onClick={()=>{if(!selectedMemberId){setPlanErr('Please select a member before saving.');return}if(!pTitle.trim()){setPlanErr('Plan title is required.');return}setPlanErr('');run(async()=>{await act(gym.id,'wk_plan_save',{id:editingPlan?.id,member:selectedMemberId,title:pTitle,goal:pGoal,experience_level:pLevel,start_date:pStart,end_date:pEnd||null,weekly_days:pDaysCount,status:'active',content:pSchedule});setModal('');await load()},'Workout plan saved')}}>Save</button>
       </div>}
     </Modal>}
 

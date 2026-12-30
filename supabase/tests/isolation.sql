@@ -84,7 +84,11 @@ select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000001'
 select is((select count(*) from attendance where gym_id='30000000-0000-4000-8000-000000000001' and category in ('member','staff','trainer')),3::bigint,'Owner views all 3 attendance categories');
 select attendance_action('30000000-0000-4000-8000-000000000001','correct',jsonb_build_object('id',(select id from attendance where category='staff' limit 1),'status','corrected','reason','Verified front desk shift'));
 select is((select count(*) from attendance_corrections where gym_id='30000000-0000-4000-8000-000000000001'),1::bigint,'Attendance correction audited');
+select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000001',true);
+select is((select count(*) from public.search_payments('30000000-0000-4000-8000-000000000009','Demo Member','all',25,0)),1::bigint,'search_payments finds payment by member name');
+select is((select count(*) from public.search_payments('30000000-0000-4000-8000-000000000009','%_%','all',25,0)),0::bigint,'search_payments escapes LIKE wildcards safely');
 select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000004',true);
+select is((select count(*) from public.search_payments('30000000-0000-4000-8000-000000000009','','all',25,0)),0::bigint,'Cross-gym member cannot search another gym payments');
 select throws_ok($$select workout_command('30000000-0000-4000-8000-000000000001','plan_save','{"member":"40000000-0000-4000-8000-000000000001","title":"Hack","content":[]}')$$,'P0001','Unauthorized','Member cannot modify trainer workout plan');
 select * from finish();
 rollback;
