@@ -1,8 +1,16 @@
+import {timingSafeEqual} from 'node:crypto'
 import {z} from 'zod'
 import {privileged,fail} from '@/lib/server'
 import {metaSettings} from '@/lib/settings'
 import {authentic,menu,services} from '@/lib/whatsapp'
-export function GET(req:Request){const p=new URL(req.url).searchParams;if(!process.env.META_VERIFY_TOKEN||p.get('hub.mode')!=='subscribe'||p.get('hub.verify_token')!==process.env.META_VERIFY_TOKEN)return fail('Unauthorized',403);return new Response(p.get('hub.challenge'))}
+export function GET(req:Request){
+ const p=new URL(req.url).searchParams
+ const expected=process.env.META_VERIFY_TOKEN||''
+ const provided=p.get('hub.verify_token')||''
+ const match=expected.length>0&&expected.length===provided.length&&timingSafeEqual(Buffer.from(expected),Buffer.from(provided))
+ if(p.get('hub.mode')!=='subscribe'||!match)return fail('Unauthorized',403)
+ return new Response(p.get('hub.challenge'))
+}
 const message=z.object({id:z.string().max(256),from:z.string().regex(/^\d{8,15}$/),timestamp:z.string(),text:z.object({body:z.string()}).optional(),interactive:z.object({list_reply:z.object({id:z.string()}).optional(),button_reply:z.object({id:z.string()}).optional()}).optional()})
 type Message=z.infer<typeof message>
 async function reply(m:Message){
