@@ -3,9 +3,10 @@ import {useCallback,useEffect,useMemo,useState} from 'react'
 import {Archive,CheckCircle2,Clock,Dumbbell,FileText,Pause,Play,Plus,RotateCcw,Trash2,UserCheck} from 'lucide-react'
 import {act,browser} from '@/lib/browser'
 import {formatDate,formatWeekday} from '@/lib/date'
+import {parseDietMeals} from '@/lib/nutrition'
 import type {Context,Member} from '@/lib/model'
 import {DAYS_OF_WEEK,STARTER_TEMPLATES,type ExerciseType,type WorkoutDay,type WorkoutExercise} from '@/lib/workout-templates'
-import {Empty,Fields,Modal,Pill,ProgressRing,Skeleton} from './Common'
+import {Empty,Fields,Modal,Pill,Skeleton} from './Common'
 
 interface WorkoutPlanRow{
   id:string;member_id:string;trainer_id:string;title:string;goal?:string;experience_level?:string;
@@ -79,6 +80,11 @@ export function WorkoutDesk(c:Context){
   const todayLocal=useMemo(()=>new Intl.DateTimeFormat('en-CA',{timeZone:tz}).format(new Date()),[tz])
   const todayName=useMemo(()=>new Intl.DateTimeFormat('en-US',{timeZone:tz,weekday:'long'}).format(new Date()),[tz])
   const [memberDay,setMemberDay]=useState(todayName)
+  const [dietDay,setDietDay]=useState(todayName)
+  const [dietFormDay,setDietFormDay]=useState('Monday')
+  const [dietDraft,setDietDraft]=useState<Record<string,Record<string,string>>>({})
+  const [dietMemberId,setDietMemberId]=useState('')
+  const [dietTitle,setDietTitle]=useState('')
   const [sessionExercises,setSessionExercises]=useState<CompletedEx[]>([])
   const [sessionNotes,setSessionNotes]=useState('')
   const [timerSec,setTimerSec]=useState(0)
@@ -235,11 +241,11 @@ export function WorkoutDesk(c:Context){
 
     {error&&<div role="alert" className="error">{error}</div>}
 
-    <div className="filters">
-      <button className={tab==='plans'?'primary':''} onClick={()=>setTab('plans')}>{member?'Workout schedule':'Workout plans'}</button>
-      {(owner||trainer)&&<button className={tab==='templates'?'primary':''} onClick={()=>setTab('templates')}>Templates ({STARTER_TEMPLATES.length+templates.length})</button>}
-      <button className={tab==='diet'?'primary':''} onClick={()=>setTab('diet')}>Diet schedule</button>
-      <button className={tab==='progress'?'primary':''} onClick={()=>setTab('progress')}>Progress &amp; feedback</button>
+    <div className="seg-nav" role="tablist" aria-label="Training sections">
+      <button role="tab" aria-selected={tab==='plans'} className={tab==='plans'?'active':''} onClick={()=>setTab('plans')}>Workout</button>
+      <button role="tab" aria-selected={tab==='diet'} className={tab==='diet'?'active':''} onClick={()=>setTab('diet')}>Nutrition</button>
+      <button role="tab" aria-selected={tab==='progress'} className={tab==='progress'?'active':''} onClick={()=>setTab('progress')}>Progress</button>
+      {(owner||trainer)&&<button role="tab" aria-selected={tab==='templates'} className={tab==='templates'?'active':''} onClick={()=>setTab('templates')}>Templates ({STARTER_TEMPLATES.length+templates.length})</button>}
     </div>
 
     {busy?<Skeleton rows={4} label="Loading schedules…"/>:<>
@@ -250,16 +256,23 @@ export function WorkoutDesk(c:Context){
             <Pill value={myActivePlan.status||'active'}/>
           </div>
           {myActivePlan.feedback&&<div className="notice"><strong>Trainer note:</strong> {myActivePlan.feedback}</div>}
-          <div className="filters">
-            {memberSchedule.map(d=><button key={d.day} className={memberDay===d.day?'primary':''} onClick={()=>setMemberDay(d.day)}>{d.day.slice(0,3)}{d.day===todayName?' •':''}</button>)}
+          <div className="wk-strip" role="tablist" aria-label="Workout week">
+            {memberSchedule.map(d=><button key={d.day} role="tab" aria-selected={memberDay===d.day} className={(memberDay===d.day?'selected':'')+(!d.rest_day?' has-data':'')} onClick={()=>setMemberDay(d.day)}><span>{d.day.slice(0,3)}</span><i className="wk-dot" aria-hidden="true"/></button>)}
           </div>
           {activeDayObj&&(activeDayObj.rest_day?<Empty>{activeDayObj.day}: {activeDayObj.focus} (Rest day)</Empty>:<>
-            <h3>{activeDayObj.day} — {activeDayObj.focus} ({activeDayObj.duration_minutes} min)</h3>
-            {activeDayObj.warmup&&<small>Warm-up: {activeDayObj.warmup}</small>}
-            {activeDayObj.notes&&<p>{activeDayObj.notes}</p>}
+            <div className="split">
+              <div><h3>{activeDayObj.day} — {activeDayObj.focus}</h3><small>{activeDayObj.duration_minutes} min · {activeDayObj.exercises.length} exercises · {sessionExercises.filter(s=>s.completed).length}/{activeDayObj.exercises.length} completed</small></div>
+            </div>
+            {(activeDayObj.warmup||activeDayObj.notes)&&<details className="section-details"><summary>Warm-up &amp; instructions</summary>{activeDayObj.warmup&&<p><b>Warm-up:</b> {activeDayObj.warmup}</p>}{activeDayObj.notes&&<p>{activeDayObj.notes}</p>}</details>}
             <div className="rest-timer-card">
-              <ProgressRing value={timerTotal>0?((timerTotal-timerSec)/timerTotal)*100:0} size={58} stroke={5} label="Rest timer progress"/>
-              <div style={{flex:1,minWidth:120}}><b><Clock size={14}/> Rest timer</b><div style={{fontSize:20,fontWeight:700,fontVariantNumeric:'tabular-nums'}}>{timerSec}s</div></div>
+              <div className="timer-ring" role="timer" aria-label={`Rest timer ${timerSec} seconds remaining`} style={{width:62,height:62}}>
+                <svg width={62} height={62} viewBox="0 0 62 62">
+                  <circle cx={31} cy={31} r={27} fill="none" stroke="var(--line)" strokeWidth={5}/>
+                  <circle cx={31} cy={31} r={27} fill="none" stroke="#B7F34A" strokeWidth={5} strokeDasharray={2*Math.PI*27} strokeDashoffset={2*Math.PI*27*(1-(timerTotal>0&&timerSec>0?Math.min(1,timerSec/timerTotal):0))} strokeLinecap="round" transform="rotate(-90 31 31)"/>
+                </svg>
+                <span>{timerSec}s</span>
+              </div>
+              <div style={{flex:1,minWidth:110}}><b>Rest timer</b><small>{timerRunning?'Counting down':timerSec>0?'Paused':'Ready'}</small></div>
               <div className="actions">
                 <button type="button" onClick={()=>timerRunning?pauseTimer():startTimer(timerSec>0?timerSec:60)}>{timerRunning?<><Pause size={13}/>Pause</>:<><Play size={13}/>{timerSec>0?'Resume':'Start'}</>}</button>
                 <button type="button" onClick={()=>startTimer(timerSec+15)}>+15s</button>
@@ -269,15 +282,25 @@ export function WorkoutDesk(c:Context){
             </div>
             {activeDayObj.exercises.map((ex,idx)=>{
               const state=sessionExercises[idx]||{order:ex.order,name:ex.name,completed:false,actual_sets:ex.sets||'',actual_reps:ex.reps||'',actual_weight:ex.weight||''}
-              return <div className="record" key={idx}>
-                <label className="sim-check"><input type="checkbox" checked={state.completed} onChange={e=>setSessionExercises(prev=>prev.map((s,j)=>j===idx?{...s,completed:e.target.checked}:s))}/><span><b>{ex.order}. {ex.name}</b> <small>{ex.muscle_group} · {ex.type}{ex.instructions?' · '+ex.instructions:''}</small></span></label>
-                <div className="ex-inputs">
-                  <input aria-label={`Sets for ${ex.name}`} placeholder="Sets" value={state.actual_sets} onChange={e=>setSessionExercises(prev=>prev.map((s,j)=>j===idx?{...s,actual_sets:e.target.value}:s))}/>
-                  <input aria-label={`Reps for ${ex.name}`} placeholder="Reps/Time" value={state.actual_reps} onChange={e=>setSessionExercises(prev=>prev.map((s,j)=>j===idx?{...s,actual_reps:e.target.value}:s))}/>
-                  <input aria-label={`Weight for ${ex.name}`} placeholder="Weight" value={state.actual_weight} onChange={e=>setSessionExercises(prev=>prev.map((s,j)=>j===idx?{...s,actual_weight:e.target.value}:s))}/>
-                  {ex.rest_seconds?<button type="button" onClick={()=>{setTimerTotal(ex.rest_seconds!);startTimer(ex.rest_seconds!)}}>Rest {ex.rest_seconds}s</button>:null}
+              return <details className="ex-card" key={idx} open={!state.completed}>
+                <summary>
+                  <span className={'ex-num'+(state.completed?' done':'')}>{String(ex.order).padStart(2,'0')}</span>
+                  <div style={{flex:1,minWidth:0}}><b>{ex.name}</b><small>{ex.muscle_group} · Target: {ex.sets||'—'} × {ex.reps||'—'}{ex.rest_seconds?` · Rest ${ex.rest_seconds}s`:''}</small></div>
+                  <span className={state.completed?'pill completed':'pill neu'}>{state.completed?'Done':'Pending'}</span>
+                </summary>
+                <div className="ex-card-body">
+                  {ex.instructions&&<small>{ex.instructions}</small>}
+                  <div className="ex-inputs">
+                    <label>Actual sets<input aria-label={`Sets for ${ex.name}`} placeholder={ex.sets||'3'} value={state.actual_sets} onChange={e=>setSessionExercises(prev=>prev.map((s,j)=>j===idx?{...s,actual_sets:e.target.value}:s))}/></label>
+                    <label>Actual reps<input aria-label={`Reps for ${ex.name}`} placeholder={ex.reps||'10'} value={state.actual_reps} onChange={e=>setSessionExercises(prev=>prev.map((s,j)=>j===idx?{...s,actual_reps:e.target.value}:s))}/></label>
+                    <label>Weight (kg)<input aria-label={`Weight for ${ex.name}`} placeholder="kg" value={state.actual_weight} onChange={e=>setSessionExercises(prev=>prev.map((s,j)=>j===idx?{...s,actual_weight:e.target.value}:s))}/></label>
+                  </div>
+                  <div className="actions">
+                    <label className="inline-check"><input type="checkbox" checked={state.completed} onChange={e=>setSessionExercises(prev=>prev.map((s,j)=>j===idx?{...s,completed:e.target.checked}:s))}/>Mark exercise complete</label>
+                    {ex.rest_seconds?<button type="button" className="subtle" onClick={()=>{setTimerTotal(ex.rest_seconds!);startTimer(ex.rest_seconds!)}}>Start {ex.rest_seconds}s rest</button>:null}
+                  </div>
                 </div>
-              </div>
+              </details>
             })}
             <label>Session notes<input value={sessionNotes} onChange={e=>setSessionNotes(e.target.value)} placeholder="How did today’s session feel?"/></label>
             <div className="actions">
@@ -320,16 +343,24 @@ export function WorkoutDesk(c:Context){
       </>}
 
       {tab==='diet'&&<article>
-        <div className="split"><h2>Diet schedules</h2><small>{diets.length} assigned plan{diets.length===1?'':'s'}</small></div>
-        {diets.map((d,di)=><div className="diet-plan-card" key={d.id}>
-          <div className="split">
-            <div><h3>{d.title} · {memberName(d.member_id)}</h3><small>{di===0?'Current plan':'Previous plan'} · Updated {formatDate(d.updated_at,tz)}</small></div>
-            <span className={di===0?'pill active':'pill'}>{di===0?'Current':'Previous'}</span>
+        {diets.length===0?<Empty>No nutrition plan assigned yet.</Empty>:diets.map((d,di)=>{
+          const dayMap=new Map(d.content.map(e=>[e.day,e]))
+          const assignedCount=DAYS_OF_WEEK.filter(day=>parseDietMeals(dayMap.get(day)).length>0).length
+          const meals=di===0?parseDietMeals(dayMap.get(dietDay)):[]
+          return <div className="diet-plan-card" key={d.id}>
+            <div className="split">
+              <div><h2>{d.title}{!member?` · ${memberName(d.member_id)}`:''}</h2><small>{assignedCount} / 7 days assigned · Updated {formatDate(d.updated_at,tz)}</small></div>
+              <span className={di===0?'pill active':'pill'}>{di===0?'Current':'Previous'}</span>
+            </div>
+            {d.attachment&&<div className="action-group"><button className="subtle" onClick={()=>run(async()=>{const res=await browser().storage.from('gym-private').download(d.attachment!);if(res.error)throw res.error;const a=document.createElement('a');a.href=URL.createObjectURL(res.data);a.download='diet-schedule.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)},'Attachment downloaded')}><FileText size={14}/>Download nutrition PDF</button></div>}
+            {di===0?<>
+              <div className="wk-strip" role="tablist" aria-label="Nutrition week">
+                {DAYS_OF_WEEK.map(day=>{const has=parseDietMeals(dayMap.get(day)).length>0;return <button key={day} role="tab" aria-selected={dietDay===day} className={(dietDay===day?'selected':'')+(has?' has-data':'')} onClick={()=>setDietDay(day)}><span>{day.slice(0,3)}</span><i className="wk-dot" aria-hidden="true"/></button>})}
+              </div>
+              {meals.length>0?<div className="meal-timeline">{meals.map((m,mi)=><div className="meal-node" key={m.key}><span className="meal-marker">{mi+1}</span><h4>{m.label}</h4><p>{m.text}</p></div>)}</div>:<Empty>No meals assigned for {dietDay}.</Empty>}
+            </>:<details className="section-details"><summary>View previous plan days ({assignedCount})</summary>{DAYS_OF_WEEK.filter(day=>parseDietMeals(dayMap.get(day)).length>0).map(day=><div className="line" key={day}><b>{day}</b><small>{parseDietMeals(dayMap.get(day)).map(m=>m.label).join(', ')}</small></div>)}</details>}
           </div>
-          {d.attachment&&<div className="action-group"><button onClick={()=>run(async()=>{const res=await browser().storage.from('gym-private').download(d.attachment!);if(res.error)throw res.error;const a=document.createElement('a');a.href=URL.createObjectURL(res.data);a.download='diet-schedule.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)},'Attachment downloaded')}><FileText size={14}/>Download diet PDF</button></div>}
-          <div className="diet-grid">{d.content.map((entry,j)=><div className="diet-day" key={j}><b>{entry.day||`Day ${j+1}`}</b>{Object.entries(entry).filter(([k,v])=>k!=='day'&&v).map(([k,v])=><small key={k}><strong>{k.replace(/_/g,' ')}:</strong> {v}</small>)}</div>)}</div>
-        </div>)}
-        {!diets.length&&<Empty>No diet schedules assigned.</Empty>}
+        })}
       </article>}
 
       {tab==='progress'&&<>
@@ -397,11 +428,19 @@ export function WorkoutDesk(c:Context){
       <Fields label="Save template" fields={[{name:'name',label:'Template name',value:editingTpl?.name},{name:'goal',label:'Fitness goal',options:[['general_fitness','General fitness'],['strength','Strength'],['muscle_gain','Muscle gain'],['mobility','Mobility'],['endurance','Endurance']]},{name:'experience_level',label:'Experience level',options:[['beginner','Beginner'],['intermediate','Intermediate'],['advanced','Advanced']]},{name:'weekly_days',label:'Weekly days',type:'number',min:1,max:7,value:'3'},{name:'focus',label:'Monday focus',value:'Full-Body Session'},{name:'exercise',label:'Starter exercise',value:'Goblet Squat'}]} submit={v=>run(async()=>{const sched=normalizeDays([{day:'Monday',focus:v.focus,exercise:v.exercise}]);await act(gym.id,'wk_template_save',{id:editingTpl?.id,name:v.name,goal:v.goal,experience_level:v.experience_level,weekly_days:Number(v.weekly_days),schedule:sched});setModal('');await load()},'Template saved')}/>
     </Modal>}
 
-    {modal==='diet'&&<Modal title="Edit diet schedule" close={()=>{setModal('');setDietFile(null)}}>
-      {!members.length?<Empty>No assigned members available.</Empty>:<>
-        <label>Private PDF attachment<input type="file" accept="application/pdf" onChange={e=>setDietFile(e.target.files?.[0]||null)}/></label>
-        <Fields label="Save diet schedule" fields={[{name:'member',label:'Member',options:members.map(m=>[m.id,m.full_name])},{name:'title',label:'Diet plan title'},...DAYS_OF_WEEK.map(d=>({name:d,label:d+' · instructions',optional:true}))]} submit={v=>run(async()=>{let attachment:string|undefined;if(dietFile){const path=gym.id+'/'+v.member+'/'+crypto.randomUUID()+'.pdf';const up=await browser().storage.from('gym-private').upload(path,dietFile,{contentType:'application/pdf'});if(up.error)throw up.error;attachment=path}await act(gym.id,'diet',{member:v.member,title:v.title,attachment,content:DAYS_OF_WEEK.map(d=>({day:d,instructions:v[d]})).filter(x=>x.instructions)});setModal('');setDietFile(null);await load()},'Diet schedule saved')}/>
-      </>}
+    {modal==='diet'&&<Modal title="Structured nutrition plan" close={()=>{setModal('');setDietFile(null)}}>
+      {!members.length?<Empty>No assigned members available.</Empty>:<div className="fields">
+        <label htmlFor="diet-member">Member</label>
+        <select id="diet-member" value={dietMemberId||members[0]?.id||''} onChange={e=>setDietMemberId(e.target.value)}>{members.map(m=><option key={m.id} value={m.id}>{m.full_name} · {m.member_code}</option>)}</select>
+        <label htmlFor="diet-title">Plan title</label>
+        <input id="diet-title" value={dietTitle} onChange={e=>setDietTitle(e.target.value)} placeholder="e.g. Lean Strength Nutrition"/>
+        <label>Private PDF attachment (optional)<input type="file" accept="application/pdf" onChange={e=>setDietFile(e.target.files?.[0]||null)}/></label>
+        <div className="wk-strip" role="tablist" aria-label="Edit nutrition day">
+          {DAYS_OF_WEEK.map(d=>{const has=Object.values(dietDraft[d]||{}).some(Boolean);return <button type="button" key={d} role="tab" aria-selected={dietFormDay===d} className={(dietFormDay===d?'selected':'')+(has?' has-data':'')} onClick={()=>setDietFormDay(d)}><span>{d.slice(0,3)}</span><i className="wk-dot" aria-hidden="true"/></button>})}
+        </div>
+        {([['breakfast','Breakfast'],['morning_snack','Morning snack (optional)'],['lunch','Lunch'],['evening_snack','Evening snack (optional)'],['dinner','Dinner'],['instructions','Notes (optional)']] as const).map(([k,lbl])=><label key={dietFormDay+'-'+k}>{dietFormDay} · {lbl}<textarea rows={2} value={dietDraft[dietFormDay]?.[k]||''} onChange={e=>setDietDraft(prev=>({...prev,[dietFormDay]:{...(prev[dietFormDay]||{}),[k]:e.target.value}}))}/></label>)}
+        <button className="primary" onClick={()=>run(async()=>{const targetMember=dietMemberId||members[0].id;let attachment:string|undefined;if(dietFile){const path=gym.id+'/'+targetMember+'/'+crypto.randomUUID()+'.pdf';const up=await browser().storage.from('gym-private').upload(path,dietFile,{contentType:'application/pdf'});if(up.error)throw up.error;attachment=path}const content=DAYS_OF_WEEK.map(day=>({day,...(dietDraft[day]||{})})).filter(entry=>Object.entries(entry).some(([k,v])=>k!=='day'&&String(v||'').trim()));await act(gym.id,'diet',{member:targetMember,title:dietTitle||'Nutrition Plan',attachment,content});setModal('');setDietFile(null);setDietDraft({});setDietTitle('');await load()},'Nutrition plan saved')}>Save nutrition plan</button>
+      </div>}
     </Modal>}
 
     {modal==='reassign'&&<Modal title="Reassign trainer" close={()=>setModal('')}>
