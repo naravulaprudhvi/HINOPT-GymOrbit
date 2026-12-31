@@ -147,6 +147,12 @@ section>article+article{margin-top:14px}
 .progress-ring svg{position:absolute;inset:0}
 .rest-timer-card{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--soft);margin:10px 0}
 .txn-copy{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--bg);color:var(--sub);padding:2px 7px;border-radius:6px;font-size:11px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.num-col{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pay-amount{text-align:right;font-variant-numeric:tabular-nums;font-weight:650;white-space:nowrap}
+.truncate-cell{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m-card-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.m-card-amt{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.m-card-actions{display:flex;flex-wrap:wrap;gap:6px;padding-top:6px;border-top:1px solid var(--line)}
 .pill.completed{background:#dff3e6;color:#1d5736}
 .pill.in_progress,.pill.missing_checkout{background:#f7ecc9;color:#6e5016}
 .pill.invalid{background:#fbe4de;color:#822e24}
