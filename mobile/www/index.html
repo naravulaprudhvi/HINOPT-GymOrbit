@@ -3,22 +3,14 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://*.supabase.co; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://hinopt-gymorbit.vercel.app https://api.onesignal.com"/>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob: https://*.supabase.co https://cdn.onesignal.com; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' https://cdn.onesignal.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://hinopt-gymorbit.vercel.app https://api.onesignal.com https://onesignal.com; media-src 'self' blob:; worker-src 'self' blob:"/>
   <title>Hinopt GymOrbit</title>
   <link rel="icon" type="image/svg+xml" href="./brand/logo-mark.svg"/>
-  <link rel="stylesheet" href="./styles.css"/>
+  <script type="module" crossorigin src="./assets/index-B2sHOcqZ.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-D1XRe3eV.css">
 </head>
 <body>
-  <div id="root" class="app-shell">
-    <div class="auth-page">
-      <div class="auth-card" style="text-align:center">
-        <img src="./brand/logo-mark.svg" alt="GymOrbit" width="48" height="48" style="margin:0 auto;border-radius:12px"/>
-        <h1>GymOrbit</h1>
-        <p>Loading your bundled mobile workspace…</p>
-      </div>
-    </div>
-  </div>
+  <div id="root"></div>
   <script src="./runtime-config.js"></script>
-  <script src="./app.js"></script>
 </body>
 </html>

@@ -22,8 +22,10 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: mobile/package-lock.json
-      - name: Install Capacitor dependencies
+      - name: Install Capacitor & Vite dependencies
         run: npm ci
+      - name: Build shared React + Vite mobile bundle
+        run: npm run build:web
       - name: Generate bundled runtime config
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://nikvnbzekwhcqgoshudo.supabase.co' }}

@@ -1,12 +1,14 @@
 {
   "name": "hinopt-gymorbit-mobile",
-  "version": "1.0.0",
+  "version": "2.1.0",
   "private": true,
-  "description": "Capacitor Android & iOS shells for HINOPT GymOrbit sharing the authoritative Next.js + Supabase backend.",
+  "description": "Shared React + Vite standalone Capacitor Android & iOS mobile app for HINOPT GymOrbit.",
   "scripts": {
-    "sync": "cap sync",
-    "sync:android": "cap sync android",
-    "sync:ios": "cap sync ios",
+    "build:web": "vite build",
+    "config": "node scripts/write-runtime-config.mjs",
+    "sync": "npm run build:web && npm run config && cap sync",
+    "sync:android": "npm run build:web && npm run config && cap sync android",
+    "sync:ios": "npm run build:web && npm run config && cap sync ios",
     "open:android": "cap open android",
     "open:ios": "cap open ios"
   },
@@ -15,10 +17,22 @@
     "@capacitor/app": "^7.1.0",
     "@capacitor/core": "^7.4.0",
     "@capacitor/ios": "^7.4.0",
-    "onesignal-cordova-plugin": "^5.2.15"
+    "@supabase/supabase-js": "2.121.0",
+    "html5-qrcode": "2.3.9",
+    "lucide-react": "1.96.0",
+    "onesignal-cordova-plugin": "^5.2.15",
+    "qrcode": "1.5.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.4.0",
-    "typescript": "^5.9.3"
+    "@types/qrcode": "1.5.6",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "^4.4.1",
+    "typescript": "^5.9.3",
+    "vite": "^6.2.0"
   }
 }

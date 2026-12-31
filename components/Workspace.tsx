@@ -2,7 +2,7 @@
 import {useEffect,useState} from 'react'
 import {Activity,ArrowRight,Bell,CalendarCheck,ChevronDown,CircleDollarSign,ClipboardList,ContactRound,CreditCard,Dumbbell,Home,LayoutDashboard,LogOut,Menu,MessageSquare,Moon,MoreHorizontal,PanelLeftClose,PanelLeftOpen,RefreshCw,Settings,Shield,Sun,Users} from 'lucide-react'
 import type {Session} from '@supabase/supabase-js'
-import {browser} from '@/lib/browser'
+import {apiUrl,browser} from '@/lib/browser'
 import {validateEmail,validateStrongPassword} from '@/lib/email'
 import {logoutOneSignalWeb} from '@/lib/onesignal-web'
 import type {Gym,Role} from '@/lib/model'
@@ -149,7 +149,7 @@ export default function Workspace(){
     const pwErr=validateStrongPassword(v.password)
     if(pwErr)throw Error(pwErr)
     if(v.password!==v.confirm)throw Error('Passwords do not match.')
-    const res=await fetch('/api/auth/recovery-verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:recoverEmail,otp:v.otp.trim(),password:v.password}),cache:'no-store'})
+    const res=await fetch(apiUrl('/api/auth/recovery-verify'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:recoverEmail,otp:v.otp.trim(),password:v.password}),cache:'no-store'})
     const out=await res.json()
     if(!res.ok){setOtpAttempts(a=>a+1);throw Error(out.error||'Invalid or expired recovery code.')}
     setRecover(false);setOtpStep(false);setOtpAttempts(0);setRecoverEmail('')

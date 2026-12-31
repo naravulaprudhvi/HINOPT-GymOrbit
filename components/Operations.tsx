@@ -2,7 +2,7 @@
 import {useEffect,useId,useMemo,useState,type FormEvent} from 'react'
 import Image from 'next/image'
 import {Download,Plus,QrCode,Search} from 'lucide-react'
-import {act,api,browser} from '@/lib/browser'
+import {act,api,apiUrl,browser} from '@/lib/browser'
 import {money} from '@/lib/domain'
 import {formatDate,formatDateTime} from '@/lib/date'
 import {isOneSignalWebConfigured,setOneSignalWebOptIn} from '@/lib/onesignal-web'
@@ -164,7 +164,7 @@ export function Operations(c:Context){
  {modal==='entrance'&&<button onClick={()=>run(()=>save('checkin',{member:me?.id,entrance:focus}),'Check-in recorded')}>Check in at {gym.name}</button>}
  {modal==='checkin'&&<Fields fields={[memberField]} submit={v=>save('checkin',v)} label="Check in"/>}
  {modal==='schedule'&&<Schedule attach={setAttachment} members={members} submit={async(kind,v)=>{if(kind==='diet'&&attachment){const path=gym.id+'/'+v.member+'/'+crypto.randomUUID()+'.pdf';const result=await browser().storage.from('gym-private').upload(path,attachment,{contentType:'application/pdf'});if(result.error)throw result.error;v.attachment=path}await save(kind,v)}} rows={rows} diets={extra}/>}
- {(modal==='invite'||modal==='assign')&&<InviteForm mode={modal} members={members} initialRole={retryInvite?.role} initialUser={modal==='assign'?retryInvite?.user:undefined} initialMember={retryInvite?.member} submit={async v=>{const payload={...v,member:v.role==='member'?v.member||undefined:undefined};if(modal==='invite'){const {data}=await browser().auth.getSession();const res=await fetch('/api/invite',{method:'POST',headers:{Authorization:'Bearer '+data.session?.access_token,'Content-Type':'application/json'},body:JSON.stringify({gym:gym.id,...payload}),cache:'no-store'});const out=await res.json();if(!res.ok){if(out.retryable&&out.userId){setRetryInvite({user:out.userId,role:out.role,member:out.member||undefined});close()}throw Error(out.error||'Invitation failed')}setRetryInvite(null);close();c.refresh()}else{await save('role',payload);setRetryInvite(null)}}}/>}
+ {(modal==='invite'||modal==='assign')&&<InviteForm mode={modal} members={members} initialRole={retryInvite?.role} initialUser={modal==='assign'?retryInvite?.user:undefined} initialMember={retryInvite?.member} submit={async v=>{const payload={...v,member:v.role==='member'?v.member||undefined:undefined};if(modal==='invite'){const {data}=await browser().auth.getSession();const res=await fetch(apiUrl('/api/invite'),{method:'POST',headers:{Authorization:'Bearer '+data.session?.access_token,'Content-Type':'application/json'},body:JSON.stringify({gym:gym.id,...payload}),cache:'no-store'});const out=await res.json();if(!res.ok){if(out.retryable&&out.userId){setRetryInvite({user:out.userId,role:out.role,member:out.member||undefined});close()}throw Error(out.error||'Invitation failed')}setRetryInvite(null);close();c.refresh()}else{await save('role',payload);setRetryInvite(null)}}}/>}
  {modal==='onboard'&&<><p className="hint">Copy the owner’s verified Auth User UID from Supabase Dashboard → Authentication → Users before onboarding.</p><Fields fields={[field('name','Gym name'),field('owner','Verified owner Auth UUID'),{name:'demo',label:'Tenant mode',value:'true',options:[['true','Demonstration (isolated)'],['false','Production']]}]} submit={v=>save('onboard',v)}/></>}
  {modal==='subscription'&&<Fields fields={[{name:'gym',label:'Gym',options:gyms.map(g=>[g.id,g.name])},field('until','Valid through',undefined,false,'date'),field('note','Subscription note')]} submit={v=>save('subscription',v,v.gym)}/>}
  </Modal>}</>
