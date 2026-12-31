@@ -98,13 +98,36 @@ export function todayIso(timeZone = DEFAULT_TZ): string {
 }
 
 /**
- * Formats a session duration between check-in and check-out timestamps.
+ * Returns the actual weekday name (e.g., "Thursday") for an ISO date or timestamp in the gym timezone.
  */
-export function formatDuration(checkInIso: string | null | undefined, checkOutIso: string | null | undefined): string {
+export function formatWeekday(value: string | Date | null | undefined, timeZone = DEFAULT_TZ): string {
+  const d = parseDate(value)
+  if (!d) return ''
+  try {
+    return new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone }).format(d)
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * Returns signed duration in minutes between check-in and check-out (negative means invalid ordering), or null if incomplete.
+ */
+export function sessionMinutes(checkInIso: string | null | undefined, checkOutIso: string | null | undefined): number | null {
   const start = parseDate(checkInIso)
   const end = parseDate(checkOutIso)
-  if (!start || !end) return ''
-  const diffMin = Math.max(0, Math.round((end.getTime() - start.getTime()) / 60000))
+  if (!start || !end) return null
+  return Math.round((end.getTime() - start.getTime()) / 60000)
+}
+
+/**
+ * Formats a session duration between check-in and check-out timestamps.
+ * Explicitly flags invalid checkout-before-check-in records instead of clamping to 0m.
+ */
+export function formatDuration(checkInIso: string | null | undefined, checkOutIso: string | null | undefined): string {
+  const diffMin = sessionMinutes(checkInIso, checkOutIso)
+  if (diffMin === null) return ''
+  if (diffMin < 0) return 'Invalid timestamp'
   if (diffMin < 60) return `${diffMin}m`
   const h = Math.floor(diffMin / 60)
   const m = diffMin % 60

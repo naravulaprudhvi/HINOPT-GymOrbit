@@ -5,7 +5,7 @@ import {authentic,menu} from '../lib/whatsapp'
 import {csvCell,reminder,validEndpoint} from '../lib/domain'
 import {receiptWriter} from '../lib/receipt-text'
 import {buildCsp} from '../lib/csp.mjs'
-import {formatDate,formatDateTime,formatDuration,formatTime,isDateWithinTerm} from '../lib/date'
+import {formatDate,formatDateTime,formatDuration,formatTime,formatWeekday,isDateWithinTerm,sessionMinutes} from '../lib/date'
 describe('manual follow-ups',()=>{it('encodes recipient and personalized text',()=>{const url=new URL(reminder('+12025550101','A & B',0,'Orbit',1200));expect(url.pathname).toBe('/12025550101');expect(url.searchParams.get('text')).toContain('A & B');expect(url.searchParams.get('text')).toContain('expires today')});it('requires international phone',()=>expect(()=>reminder('1234','Test',1,'Orbit',1)).toThrow());it('escapes spreadsheet formulas',()=>expect(csvCell(' =1+2')).toBe('"\' =1+2"'))})
 describe('signed fictional Meta message',()=>{const body=JSON.stringify({entry:[{changes:[{value:{messages:[{id:'fixture',from:'12025550101',text:{body:'Hi'}}]}}]}]});const secret='fictional-test-only';const sig='sha256='+createHmac('sha256',secret).update(body).digest('hex');it('accepts exact signed bytes',()=>expect(authentic(body,sig,secret)).toBe(true));it('rejects changes and missing signatures',()=>{expect(authentic(body+' ',sig,secret)).toBe(false);expect(authentic(body,null,secret)).toBe(false)});it('renders official list format',()=>expect(menu([['renew','Renew']],'Choose').interactive.action.sections[0].rows[0]).toEqual({id:'renew',title:'Renew'}))})
 it('restricts push endpoints',()=>{expect(validEndpoint('https://fcm.googleapis.com/send/example')).toBe(true);expect(validEndpoint('https://localhost/send')).toBe(false);expect(validEndpoint('https://fcm.googleapis.com.example.test/send')).toBe(false)})
@@ -50,6 +50,11 @@ describe('date and time formatting',()=>{
   expect(formatDateTime('2026-12-31T13:05:00Z','Asia/Kolkata')).toBe('31-12-2026, 06:35 PM')
   expect(formatDuration('2026-12-31T06:00:00Z','2026-12-31T07:15:00Z')).toBe('1h 15m')
   expect(formatDuration('2026-12-31T06:00:00Z','2026-12-31T06:45:00Z')).toBe('45m')
+  expect(formatDuration('2026-12-31T09:34:00Z','2026-12-31T10:15:00Z')).toBe('41m')
+  expect(formatDuration('2026-12-31T09:34:00Z','2026-12-31T09:15:00Z')).toBe('Invalid timestamp')
+  expect(sessionMinutes('2026-12-31T09:34:00Z','2026-12-31T09:15:00Z')).toBe(-19)
+  expect(formatWeekday('2026-12-31','Asia/Kolkata')).toBe('Thursday')
+  expect(formatWeekday('2026-12-24','Asia/Kolkata')).toBe('Thursday')
  })
  it('checks membership eligibility within inclusive term dates',()=>{
   expect(isDateWithinTerm('2026-12-15','2026-12-01','2026-12-31')).toBe(true)

@@ -2,10 +2,10 @@
 import {useCallback,useEffect,useMemo,useState} from 'react'
 import {Archive,CheckCircle2,Clock,Dumbbell,FileText,Pause,Play,Plus,RotateCcw,Trash2,UserCheck} from 'lucide-react'
 import {act,browser} from '@/lib/browser'
-import {formatDate} from '@/lib/date'
+import {formatDate,formatWeekday} from '@/lib/date'
 import type {Context,Member} from '@/lib/model'
 import {DAYS_OF_WEEK,STARTER_TEMPLATES,type ExerciseType,type WorkoutDay,type WorkoutExercise} from '@/lib/workout-templates'
-import {Empty,Fields,Modal,Pill,Skeleton} from './Common'
+import {Empty,Fields,Modal,Pill,ProgressRing,Skeleton} from './Common'
 
 interface WorkoutPlanRow{
   id:string;member_id:string;trainer_id:string;title:string;goal?:string;experience_level?:string;
@@ -82,13 +82,28 @@ export function WorkoutDesk(c:Context){
   const [sessionExercises,setSessionExercises]=useState<CompletedEx[]>([])
   const [sessionNotes,setSessionNotes]=useState('')
   const [timerSec,setTimerSec]=useState(0)
+  const [timerTotal,setTimerTotal]=useState(60)
+  const [timerEndAt,setTimerEndAt]=useState<number|null>(null)
   const [timerRunning,setTimerRunning]=useState(false)
 
+  // Timestamp-based countdown so timer stays accurate if app is minimized or backgrounded.
   useEffect(()=>{
-    if(!timerRunning||timerSec<=0)return
-    const id=setTimeout(()=>setTimerSec(s=>{if(s<=1){setTimerRunning(false);return 0}return s-1}),1000)
-    return()=>clearTimeout(id)
-  },[timerRunning,timerSec])
+    if(!timerRunning||timerEndAt===null)return
+    const tick=()=>{
+      const left=Math.max(0,Math.ceil((timerEndAt-Date.now())/1000))
+      setTimerSec(left)
+      if(left<=0){
+        setTimerRunning(false)
+        setTimerEndAt(null)
+        try{if(navigator.vibrate)navigator.vibrate([120,80,120])}catch{}
+      }
+    }
+    tick()
+    const id=setInterval(tick,500)
+    return()=>clearInterval(id)
+  },[timerRunning,timerEndAt])
+  const startTimer=(seconds:number)=>{const s=Math.max(1,seconds);setTimerSec(s);setTimerTotal(Math.max(timerTotal,s));setTimerEndAt(Date.now()+s*1000);setTimerRunning(true)}
+  const pauseTimer=()=>{if(timerEndAt!==null)setTimerSec(Math.max(0,Math.ceil((timerEndAt-Date.now())/1000)));setTimerRunning(false);setTimerEndAt(null)}
 
   const load=useCallback(async()=>{
     setBusy(true);setError('')
@@ -242,10 +257,15 @@ export function WorkoutDesk(c:Context){
             <h3>{activeDayObj.day} — {activeDayObj.focus} ({activeDayObj.duration_minutes} min)</h3>
             {activeDayObj.warmup&&<small>Warm-up: {activeDayObj.warmup}</small>}
             {activeDayObj.notes&&<p>{activeDayObj.notes}</p>}
-            <div className="timer-bar">
-              <Clock size={15}/> <b>Rest timer:</b> {timerSec}s
-              <button type="button" onClick={()=>setTimerRunning(!timerRunning)}>{timerRunning?<><Pause size={13}/>Pause</>:<><Play size={13}/>Start</>}</button>
-              <button type="button" onClick={()=>{setTimerRunning(false);setTimerSec(60)}}><RotateCcw size={13}/>60s</button>
+            <div className="rest-timer-card">
+              <ProgressRing value={timerTotal>0?((timerTotal-timerSec)/timerTotal)*100:0} size={58} stroke={5} label="Rest timer progress"/>
+              <div style={{flex:1,minWidth:120}}><b><Clock size={14}/> Rest timer</b><div style={{fontSize:20,fontWeight:700,fontVariantNumeric:'tabular-nums'}}>{timerSec}s</div></div>
+              <div className="actions">
+                <button type="button" onClick={()=>timerRunning?pauseTimer():startTimer(timerSec>0?timerSec:60)}>{timerRunning?<><Pause size={13}/>Pause</>:<><Play size={13}/>{timerSec>0?'Resume':'Start'}</>}</button>
+                <button type="button" onClick={()=>startTimer(timerSec+15)}>+15s</button>
+                <button type="button" onClick={()=>{pauseTimer();setTimerSec(60);setTimerTotal(60)}}><RotateCcw size={13}/>Reset</button>
+                {timerSec>0&&<button type="button" className="subtle" onClick={()=>{pauseTimer();setTimerSec(0)}}>Skip</button>}
+              </div>
             </div>
             {activeDayObj.exercises.map((ex,idx)=>{
               const state=sessionExercises[idx]||{order:ex.order,name:ex.name,completed:false,actual_sets:ex.sets||'',actual_reps:ex.reps||'',actual_weight:ex.weight||''}
@@ -255,7 +275,7 @@ export function WorkoutDesk(c:Context){
                   <input aria-label={`Sets for ${ex.name}`} placeholder="Sets" value={state.actual_sets} onChange={e=>setSessionExercises(prev=>prev.map((s,j)=>j===idx?{...s,actual_sets:e.target.value}:s))}/>
                   <input aria-label={`Reps for ${ex.name}`} placeholder="Reps/Time" value={state.actual_reps} onChange={e=>setSessionExercises(prev=>prev.map((s,j)=>j===idx?{...s,actual_reps:e.target.value}:s))}/>
                   <input aria-label={`Weight for ${ex.name}`} placeholder="Weight" value={state.actual_weight} onChange={e=>setSessionExercises(prev=>prev.map((s,j)=>j===idx?{...s,actual_weight:e.target.value}:s))}/>
-                  {ex.rest_seconds?<button type="button" onClick={()=>{setTimerSec(ex.rest_seconds!);setTimerRunning(true)}}>Rest {ex.rest_seconds}s</button>:null}
+                  {ex.rest_seconds?<button type="button" onClick={()=>{setTimerTotal(ex.rest_seconds!);startTimer(ex.rest_seconds!)}}>Rest {ex.rest_seconds}s</button>:null}
                 </div>
               </div>
             })}
@@ -326,13 +346,13 @@ export function WorkoutDesk(c:Context){
         </div>
         <article>
           <h2>Workout history &amp; feedback</h2>
-          {logs.map(l=><div className="record" key={l.id}>
+          {logs.map(l=>{const actualDay=formatWeekday(l.session_date,tz);const differs=actualDay&&l.day_of_week&&actualDay.toLowerCase()!==l.day_of_week.toLowerCase();return <div className="record" key={l.id}>
             <div>
-              <b>{memberName(l.member_id)} · {l.day_of_week} ({formatDate(l.session_date,tz)})</b> <Pill value={l.status==='completed'?'active':'pending'}/>
-              <small>{l.completed_exercises.filter(e=>e.completed).length}/{l.completed_exercises.length} exercises{l.notes?' · Note: '+l.notes:''}{l.trainer_feedback?' · Feedback: '+l.trainer_feedback:''}</small>
+              <b>{memberName(l.member_id)} · {actualDay||l.day_of_week} ({formatDate(l.session_date,tz)})</b> <Pill value={l.status}/>
+              <small>{differs?`Plan template: ${l.day_of_week} · `:''}{l.completed_exercises.filter(e=>e.completed).length}/{l.completed_exercises.length} exercises{l.notes?' · Note: '+l.notes:''}{l.trainer_feedback?' · Feedback: '+l.trainer_feedback:''}</small>
             </div>
             {(owner||trainer)&&<button onClick={()=>{setFeedbackLog(l);setModal('feedback')}}>Record feedback</button>}
-          </div>)}
+          </div>})}
           {!logs.length&&<Empty>No workout sessions logged yet.</Empty>}
         </article>
       </>}
