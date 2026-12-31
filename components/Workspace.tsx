@@ -3,6 +3,7 @@ import {useEffect,useState} from 'react'
 import {Activity,ArrowRight,Bell,CalendarCheck,ChevronDown,CircleDollarSign,ClipboardList,ContactRound,CreditCard,Dumbbell,LayoutDashboard,LogOut,Menu,MessageSquare,Moon,PanelTop,RefreshCw,Settings,Shield,Sun,Users} from 'lucide-react'
 import type {Session} from '@supabase/supabase-js'
 import {browser} from '@/lib/browser'
+import {validateEmail,validateStrongPassword} from '@/lib/email'
 import type {Gym,Role} from '@/lib/model'
 import {Brand,Fields} from './Common'
 import {Dashboard} from './Dashboard'
@@ -16,6 +17,8 @@ const navGroups:[string,string[]][]=[['Daily operations',['overview','members','
 const roles:Record<Role,string[]>={owner:['overview','members','renewals','payments','attendance','plans','training','receipts','simulator','notifications','settings'],staff:['overview','members','renewals','payments','attendance','plans','receipts','simulator'],trainer:['members','attendance','training'],member:['card','attendance','payments','receipts','training','simulator','notifications','profile'],admin:['admin']}
 export default function Workspace(){
  const [session,setSession]=useState<Session|null>(null),[ready,setReady]=useState(false),[gyms,setGyms]=useState<Gym[]>([]),[access,setAccess]=useState<Record<string,Role>>({}),[gymId,selectGym]=useState(''),[view,setView]=useState(''),[focus,setFocus]=useState(''),[rev,setRev]=useState(0),[notice,setNotice]=useState(''),[error,setError]=useState(''),[dark,setDark]=useState(false),[menu,setMenu]=useState(false),[authBusy,setAuthBusy]=useState(false),[password,setPassword]=useState(false),[recover,setRecover]=useState(false)
+ const [otpStep,setOtpStep]=useState(false),[recoverEmail,setRecoverEmail]=useState(''),[otpAttempts,setOtpAttempts]=useState(0),[cooldown,setCooldown]=useState(0),[emailHint,setEmailHint]=useState('')
+ useEffect(()=>{if(cooldown<=0)return;const t=setTimeout(()=>setCooldown(c=>c-1),1000);return()=>clearTimeout(t)},[cooldown])
  const user=session?.user.id
  useEffect(()=>{
   const invited=location.hash.includes('type=invite')
@@ -85,7 +88,55 @@ export default function Workspace(){
  async function run(work:()=>Promise<unknown>,message='Saved'){setError('');try{await work();setNotice(message);refresh()}catch(e){setError((e as Error).message)}}
  const theme=<button className="iconbtn" aria-label="Toggle theme" onClick={()=>{setDark(!dark);localStorage.setItem('orbit-theme',dark?'light':'dark')}}>{dark?<Sun size={18}/>:<Moon size={18}/>}</button>
  if(!ready)return <main className="loading">Opening GymOrbit…</main>
- if(!session||password)return <main data-dark={dark} className="login"><div className="login-panel"><Brand/><div className="login-content"><div className="eyebrow">MEMBER &amp; STAFF ACCESS</div><h1>{password?'Set your password':recover?'Reset your password':'Welcome back.'}</h1><p>{password?'Choose a password for your account.':recover?'Enter the email address linked to your gym account.':'Sign in to your gym workspace.'}</p><Fields label={password?'Save password':recover?'Send reset link':'Sign in'} fields={password?[{name:'password',label:'New password',type:'password'}]:recover?[{name:'email',label:'Email address',type:'email'}]:[{name:'email',label:'Email address',type:'email'},{name:'password',label:'Password',type:'password'}]} submit={async v=>{const db=browser();if(recover&&!password){const reset=await db.auth.resetPasswordForEmail(v.email,{redirectTo:location.origin});if(reset.error)throw reset.error;setNotice('Check your email for the reset link.');return}const {error}=password?await db.auth.updateUser({password:v.password}):await db.auth.signInWithPassword({email:v.email,password:v.password});if(error)throw Error(error.message);setPassword(false);setRecover(false);setNotice('');setError('')}}/>{!password&&<button className="textbtn" onClick={()=>{setRecover(!recover);setNotice('')}}>{recover?'Return to sign in':'Forgot password?'}</button>}{notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}</div><small>Hinopt GymOrbit</small></div><div className="login-art"><Activity size={44}/><div className="rings" aria-hidden="true"><i/><i/><i/></div><h2>Manage.<br/>Engage.<br/><em>Grow.</em></h2></div></main>
+ if(!session||password)return <main data-dark={dark} className="login"><div className="login-panel"><Brand/><div className="login-content"><div className="eyebrow">MEMBER &amp; STAFF ACCESS</div><h1>{password?'Set your password':recover?(otpStep?'Enter recovery code':'Reset your password'):'Welcome back.'}</h1><p>{password?'Choose a strong password for your account.':recover?(otpStep?'Enter the 6-digit code sent to your email and choose a new password.':'Enter the email address linked to your gym account to receive a 6-digit recovery code.'):'Sign in to your gym workspace.'}</p>
+ <Fields
+  key={password?'pw':recover?(otpStep?'otp':'recover'):'login'}
+  label={password?'Save password':recover?(otpStep?'Verify code & update password':'Send recovery code'):'Sign in'}
+  fields={password?[{name:'password',label:'New password',type:'password'},{name:'confirm',label:'Confirm new password',type:'password'}]:recover?(otpStep?[{name:'otp',label:'6-digit recovery code',type:'text'},{name:'password',label:'New password',type:'password'},{name:'confirm',label:'Confirm new password',type:'password'}]:[{name:'email',label:'Email address',type:'email',value:recoverEmail||undefined}]):[{name:'email',label:'Email address',type:'email'},{name:'password',label:'Password',type:'password'}]}
+  submit={async v=>{
+   setError('');setEmailHint('')
+   const db=browser()
+   if(password){
+    const pwErr=validateStrongPassword(v.password)
+    if(pwErr)throw Error(pwErr)
+    if(v.password!==v.confirm)throw Error('Passwords do not match.')
+    const {error}=await db.auth.updateUser({password:v.password})
+    if(error)throw Error(error.message)
+    setPassword(false);setRecover(false);setOtpStep(false);setNotice('Password saved.');return
+   }
+   if(recover&&!otpStep){
+    const check=validateEmail(v.email)
+    if(!check.valid)throw Error(check.error||'Enter a valid email address.')
+    if(check.suggestion)setEmailHint(`Did you mean ${check.suggestion}?`)
+    await db.auth.resetPasswordForEmail(check.normalized,{redirectTo:location.origin}).catch(()=>{})
+    setRecoverEmail(check.normalized);setOtpStep(true);setOtpAttempts(0);setCooldown(60)
+    setNotice('If an account exists for that email, a 6-digit recovery code has been sent.')
+    return
+   }
+   if(recover&&otpStep){
+    if(otpAttempts>=5)throw Error('Too many invalid attempts. Request a new recovery code.')
+    if(!/^\d{6}$/.test((v.otp||'').trim()))throw Error('Enter the 6-digit numeric recovery code.')
+    const pwErr=validateStrongPassword(v.password)
+    if(pwErr)throw Error(pwErr)
+    if(v.password!==v.confirm)throw Error('Passwords do not match.')
+    const res=await fetch('/api/auth/recovery-verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:recoverEmail,otp:v.otp.trim(),password:v.password}),cache:'no-store'})
+    const out=await res.json()
+    if(!res.ok){setOtpAttempts(a=>a+1);throw Error(out.error||'Invalid or expired recovery code.')}
+    setRecover(false);setOtpStep(false);setOtpAttempts(0);setRecoverEmail('')
+    setNotice(out.message||'Password updated. Please sign in with your new password.')
+    return
+   }
+   const check=validateEmail(v.email)
+   if(!check.valid)throw Error(check.error||'Enter a valid email address.')
+   const {error}=await db.auth.signInWithPassword({email:check.normalized,password:v.password})
+   if(error)throw Error(error.message)
+   setPassword(false);setRecover(false);setOtpStep(false);setNotice('');setError('')
+  }}
+ />
+ {emailHint&&<p className="hint">{emailHint}</p>}
+ {recover&&otpStep&&!password&&<button className="textbtn" disabled={cooldown>0||otpAttempts>=0&&cooldown>0} onClick={async()=>{if(cooldown>0)return;await browser().auth.resetPasswordForEmail(recoverEmail,{redirectTo:location.origin}).catch(()=>{});setOtpAttempts(0);setCooldown(60);setNotice('If an account exists for that email, a new 6-digit code has been sent.')}}>{cooldown>0?`Resend code in ${cooldown}s`:'Resend recovery code'}</button>}
+ {!password&&<button className="textbtn" onClick={()=>{setRecover(!recover);setOtpStep(false);setOtpAttempts(0);setEmailHint('');setNotice('');setError('')}}>{recover?'Return to sign in':'Forgot password?'}</button>}
+ {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}</div><small>Hinopt GymOrbit</small></div><div className="login-art"><Activity size={44}/><div className="rings" aria-hidden="true"><i/><i/><i/></div><h2>Manage.<br/>Engage.<br/><em>Grow.</em></h2></div></main>
  const context=gym&&role?{gym,role,view:current,focus,go,refresh,run,revision:rev}:null
  return <div className="shell" data-dark={dark}><aside className={menu?'open':''}><Brand/><div className="gymselect"><span className="gymicon"><Dumbbell size={19}/></span><label>Workspace<select aria-label="Gym workspace" value={gymId} onChange={e=>{selectGym(e.target.value);go('')}}>{gyms.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label><ChevronDown size={14}/></div><nav aria-label="Main navigation">{navGroups.map(([group,ids])=>{const visible=ids.filter(id=>role&&roles[role].includes(id));if(!visible.length)return null;return <div className="navgroup" key={group}><div className="navtitle">{group}</div>{visible.map(id=>{const entry=sections.find(s=>s[0]===id);if(!entry)return null;const [,title,Icon]=entry;return <button key={id} className={current===id?'selected':''} onClick={()=>go(id)}><Icon size={18}/>{title}{current===id&&<ArrowRight size={14}/>}</button>})}</div>})}</nav><div className="account"><b>{role||'Account'}</b><small>{session.user.email}</small><button onClick={()=>{(window as unknown as {GymOrbitNative?:{cancelDailyReminder?:()=>boolean}}).GymOrbitNative?.cancelDailyReminder?.();void browser().auth.signOut()}}><LogOut size={16}/>Sign out</button></div></aside><main className="main"><header><button className="mobile" aria-label="Open navigation" onClick={()=>setMenu(!menu)}><Menu/></button><span>Workspace <b>/</b> {sections.find(([id])=>id===current)?.[1]||'Access'}</span><div>{theme}</div></header><div className="page">{error&&<div role="alert" className="error">{error}</div>}{notice&&<div role="status" className="notice">{notice}</div>}{context?<section key={gymId+current+focus}>{current==='overview'?<Dashboard {...context}/>:current==='members'||current==='renewals'?<Directory {...context}/>:current==='simulator'?<WhatsAppSimulator {...context}/>:current==='attendance'?<AttendanceDesk {...context}/>:current==='training'?<WorkoutDesk {...context}/>:<Operations {...context}/>}</section>:<p>{authBusy?'Loading workspace…':'Your account has no active gym assignment. Contact your gym owner.'}</p>}</div></main></div>
 }
