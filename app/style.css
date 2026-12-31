@@ -187,6 +187,10 @@ section>article+article{margin-top:14px}
 .meal-node h4{margin:2px 0 4px;font-size:13.5px;font-weight:650;color:var(--ink)}
 .meal-node p{margin:0;font-size:13.5px;color:var(--sub);line-height:1.5}
 @media(max-width:650px){.main header>span{display:none}}
+.set-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.set-table th,.set-table td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+.set-table input:not([type=checkbox]){width:72px;padding:6px 7px;font-size:12.5px;min-height:36px}
+.set-table input[type=checkbox]{width:20px;height:20px;accent-color:var(--green)}
 .bars{display:flex;align-items:end;justify-content:space-around;height:148px;padding:12px 0 8px}
 .bars>div{display:grid;justify-items:center;width:10%;gap:6px}
 .bars i{background:linear-gradient(180deg,#1b6651,#3b8e72);width:72%;border-radius:4px 4px 2px 2px;min-height:4px}

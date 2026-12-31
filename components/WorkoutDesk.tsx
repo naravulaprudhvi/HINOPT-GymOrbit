@@ -15,7 +15,13 @@ interface WorkoutPlanRow{
 }
 interface DietPlanRow{id:string;member_id:string;trainer_id:string;title:string;content:Record<string,string>[];attachment:string|null;updated_at:string}
 interface TemplateRow{id:string;name:string;goal:string;experience_level:string;weekly_days:number;schedule:WorkoutDay[];is_sample:boolean;created_by:string}
-interface CompletedEx{order:number;name:string;completed:boolean;actual_sets:string;actual_reps:string;actual_weight:string}
+interface SetEntry{set_number:number;target_reps:string;actual_reps:string;weight:string;completed:boolean}
+interface CompletedEx{order:number;name:string;completed:boolean;actual_sets:string;actual_reps:string;actual_weight:string;completed_sets?:SetEntry[]}
+function buildInitialSets(ex:WorkoutExercise):SetEntry[]{
+  const count=Math.max(1,Math.min(12,Number.parseInt(String(ex.sets||'3'),10)||3))
+  const target=ex.reps||(ex.duration_seconds?`${ex.duration_seconds}s`:'10')
+  return Array.from({length:count},(_,i)=>({set_number:i+1,target_reps:target,actual_reps:target,weight:ex.weight||'',completed:false}))
+}
 interface WorkoutLogRow{id:string;plan_id:string;member_id:string;session_date:string;day_of_week:string;status:'in_progress'|'completed';completed_exercises:CompletedEx[];notes:string;trainer_feedback:string;completed_at:string|null}
 interface StaffInfo{user_id:string;role:string;active:boolean;full_name:string}
 
@@ -157,12 +163,16 @@ export function WorkoutDesk(c:Context){
     Promise.resolve().then(()=>{
       if(!ok)return
       if(existingLog){
-        setSessionExercises(existingLog.completed_exercises||[])
+        setSessionExercises((existingLog.completed_exercises||[]).map((ex,idx)=>{
+          const planEx=activeDayObj.exercises[idx]
+          return {...ex,completed_sets:Array.isArray(ex.completed_sets)&&ex.completed_sets.length>0?ex.completed_sets:(planEx?buildInitialSets(planEx):undefined)}
+        }))
         setSessionNotes(existingLog.notes||'')
       }else{
         setSessionExercises(activeDayObj.exercises.map(ex=>({
           order:ex.order,name:ex.name,completed:false,
-          actual_sets:ex.sets||'',actual_reps:ex.reps||(ex.duration_seconds?`${ex.duration_seconds}s`:''),actual_weight:ex.weight||''
+          actual_sets:ex.sets||'',actual_reps:ex.reps||(ex.duration_seconds?`${ex.duration_seconds}s`:''),actual_weight:ex.weight||'',
+          completed_sets:buildInitialSets(ex),
         })))
         setSessionNotes('')
       }
@@ -281,22 +291,41 @@ export function WorkoutDesk(c:Context){
               </div>
             </div>
             {activeDayObj.exercises.map((ex,idx)=>{
-              const state=sessionExercises[idx]||{order:ex.order,name:ex.name,completed:false,actual_sets:ex.sets||'',actual_reps:ex.reps||'',actual_weight:ex.weight||''}
+              const state=sessionExercises[idx]||{order:ex.order,name:ex.name,completed:false,actual_sets:ex.sets||'',actual_reps:ex.reps||'',actual_weight:ex.weight||'',completed_sets:buildInitialSets(ex)}
+              const sets=Array.isArray(state.completed_sets)&&state.completed_sets.length>0?state.completed_sets:buildInitialSets(ex)
+              const doneSets=sets.filter(st=>st.completed).length
+              const updateSet=(sIdx:number,patch:Partial<SetEntry>)=>{
+                setSessionExercises(prev=>prev.map((item,j)=>{
+                  if(j!==idx)return item
+                  const base=Array.isArray(item.completed_sets)&&item.completed_sets.length>0?item.completed_sets:buildInitialSets(ex)
+                  const nextSets=base.map((st,k)=>k===sIdx?{...st,...patch}:st)
+                  const allDone=nextSets.every(st=>st.completed)
+                  const lastDone=nextSets.filter(st=>st.completed).slice(-1)[0]||nextSets[0]
+                  return {...item,completed_sets:nextSets,completed:allDone,actual_sets:String(nextSets.filter(st=>st.completed).length||nextSets.length),actual_reps:lastDone?.actual_reps||item.actual_reps,actual_weight:lastDone?.weight||item.actual_weight}
+                }))
+              }
               return <details className="ex-card" key={idx} open={!state.completed}>
                 <summary>
                   <span className={'ex-num'+(state.completed?' done':'')}>{String(ex.order).padStart(2,'0')}</span>
-                  <div style={{flex:1,minWidth:0}}><b>{ex.name}</b><small>{ex.muscle_group} · Target: {ex.sets||'—'} × {ex.reps||'—'}{ex.rest_seconds?` · Rest ${ex.rest_seconds}s`:''}</small></div>
+                  <div style={{flex:1,minWidth:0}}><b>{ex.name}</b><small>{ex.muscle_group} · Target: {ex.sets||'—'} × {ex.reps||'—'} · {doneSets}/{sets.length} sets{ex.rest_seconds?` · Rest ${ex.rest_seconds}s`:''}</small></div>
                   <span className={state.completed?'pill completed':'pill neu'}>{state.completed?'Done':'Pending'}</span>
                 </summary>
                 <div className="ex-card-body">
                   {ex.instructions&&<small>{ex.instructions}</small>}
-                  <div className="ex-inputs">
-                    <label>Actual sets<input aria-label={`Sets for ${ex.name}`} placeholder={ex.sets||'3'} value={state.actual_sets} onChange={e=>setSessionExercises(prev=>prev.map((s,j)=>j===idx?{...s,actual_sets:e.target.value}:s))}/></label>
-                    <label>Actual reps<input aria-label={`Reps for ${ex.name}`} placeholder={ex.reps||'10'} value={state.actual_reps} onChange={e=>setSessionExercises(prev=>prev.map((s,j)=>j===idx?{...s,actual_reps:e.target.value}:s))}/></label>
-                    <label>Weight (kg)<input aria-label={`Weight for ${ex.name}`} placeholder="kg" value={state.actual_weight} onChange={e=>setSessionExercises(prev=>prev.map((s,j)=>j===idx?{...s,actual_weight:e.target.value}:s))}/></label>
+                  <div className="scroll">
+                    <table className="set-table">
+                      <thead><tr><th>Set</th><th>Target</th><th>Actual reps</th><th>Weight (kg)</th><th>Done</th></tr></thead>
+                      <tbody>{sets.map((st,sIdx)=><tr key={st.set_number}>
+                        <td><b>{st.set_number}</b></td>
+                        <td><small>{st.target_reps}</small></td>
+                        <td><input aria-label={`Set ${st.set_number} reps for ${ex.name}`} value={st.actual_reps} onChange={e=>updateSet(sIdx,{actual_reps:e.target.value})}/></td>
+                        <td><input aria-label={`Set ${st.set_number} weight for ${ex.name}`} placeholder="kg" value={st.weight} onChange={e=>updateSet(sIdx,{weight:e.target.value})}/></td>
+                        <td><input type="checkbox" aria-label={`Complete set ${st.set_number} for ${ex.name}`} checked={st.completed} onChange={e=>updateSet(sIdx,{completed:e.target.checked})}/></td>
+                      </tr>)}</tbody>
+                    </table>
                   </div>
                   <div className="actions">
-                    <label className="inline-check"><input type="checkbox" checked={state.completed} onChange={e=>setSessionExercises(prev=>prev.map((s,j)=>j===idx?{...s,completed:e.target.checked}:s))}/>Mark exercise complete</label>
+                    <label className="inline-check"><input type="checkbox" checked={state.completed} onChange={e=>setSessionExercises(prev=>prev.map((s,j)=>j===idx?{...s,completed:e.target.checked,completed_sets:sets.map(st=>({...st,completed:e.target.checked}))}:s))}/>Mark all sets complete</label>
                     {ex.rest_seconds?<button type="button" className="subtle" onClick={()=>{setTimerTotal(ex.rest_seconds!);startTimer(ex.rest_seconds!)}}>Start {ex.rest_seconds}s rest</button>:null}
                   </div>
                 </div>
