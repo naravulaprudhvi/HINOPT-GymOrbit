@@ -57,8 +57,12 @@
 | `npm test` (unit suites: `domain.test.ts`, `email-onesignal.test.ts`) | **19/19 PASS** |
 | `npm test` (DB integration suites: `attendance-workouts`, `services`, `simulator`) | **BLOCKED locally** (Docker/local Supabase not running) — run via GitHub Actions |
 | `npm run build` (`next build --webpack`) | **PASS** (TypeScript 3.8s, 9 routes built cleanly) |
-| GitHub Actions CI, pgTAP, 33 Playwright E2E, k6, fresh OWASP ZAP, Android APK/AAB build | **Pending commit & push** |
-| Physical-device verification (Android/iOS QR, PDF, back button, push, real email OTP) | **Manual / not yet executed on hardware** |
+| GitHub Actions `Verify GymOrbit` (`52951509741`, commit `91b9d17`) | **PASS** (ESLint, TS, 40/40 pgTAP, 29/29 Vitest, 37/37 Playwright Chromium E2E, OpenNext Worker, Wrangler dry run) |
+| GitHub Actions `QA Security & Load (Isolated)` (`52951509749`, commit `91b9d17`) | **PASS** (k6 baseline `1,767` reqs / `p95 5.08ms` / `0%` err; k6 5-role `1,245` reqs / `p95 15.33ms` / `0%` err; DB integrity PASS; OWASP ZAP **65 PASS / 0 FAIL / 3 WARN**) |
+| GitHub Actions `Build Android (APK & AAB)` (`52950508990`, commit `60d9e18`) | **PASS** (signed `v1.5.0` / `versionCode 7` APK & AAB using persistent keystore; downloaded to `.local/android-builds/v1.5.0/app-debug.apk`) |
+| GitHub Actions `Verify iOS Build (Xcode)` (`52951509946`, commit `91b9d17`) | **QUEUED** (fixed `-workspace App.xcworkspace`; waiting on GitHub macOS runner) |
+| Firefox & WebKit / Lighthouse | **Not re-run in this pass** (Docker unavailable locally; Chromium 37/37 passed in CI) |
+| Physical-device verification (Android/iOS QR, PDF, back-to-home, push, real email OTP) | **Manual / not yet executed on hardware** |
 
 ---
 
