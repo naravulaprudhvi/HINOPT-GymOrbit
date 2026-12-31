@@ -122,22 +122,23 @@ public class MainActivity extends BridgeActivity {
             }
         });
 
-        // AND-004: Hardware & gesture back button handling (dialog -> drawer -> history -> double-back exit)
+        // AND-004: Hardware & gesture back button handling (dialog -> drawer -> role main dashboard -> double-back exit)
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
                 String js = "(function(){"
                         + "var d=document.querySelector('dialog[open]');"
                         + "if(d){var c=d.querySelector('button[aria-label=\"Close\"]');if(c){c.click();}else{d.close();}return 'closed-dialog';}"
+                        + "var bd=document.querySelector('.drawer-backdrop');"
+                        + "if(bd){bd.click();return 'closed-drawer';}"
                         + "var a=document.querySelector('aside.open');"
                         + "if(a){var m=document.querySelector('button.mobile');if(m){m.click();}else{a.classList.remove('open');}return 'closed-drawer';}"
-                        + "return 'none';})()";
+                        + "var login=document.querySelector('.login');"
+                        + "if(login){return 'on-login';}"
+                        + "if(typeof window.__gymorbitGoHome==='function'&&window.__gymorbitGoHome()){return 'went-home';}"
+                        + "return 'on-home';})()";
                 webView.evaluateJavascript(js, value -> {
-                    if (value != null && (value.contains("closed-dialog") || value.contains("closed-drawer"))) {
-                        return;
-                    }
-                    if (webView.canGoBack()) {
-                        webView.goBack();
+                    if (value != null && (value.contains("closed-dialog") || value.contains("closed-drawer") || value.contains("went-home"))) {
                         return;
                     }
                     long now = System.currentTimeMillis();

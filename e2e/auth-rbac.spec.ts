@@ -45,7 +45,7 @@ test('role-based navigation strictly scopes menus for owner, staff, trainer, and
  // Staff: has Payments & WhatsApp demo, no Gym settings or Platform admin
  await signIn(page,'staff1@example.test')
  await expect(page.getByRole('heading',{name:'Studio overview'})).toBeVisible()
- await expect(nav.getByRole('button',{name:'Payments',exact:true})).toBeVisible()
+ await expect(nav.getByRole('button',{name:'Payments & Receipts',exact:true})).toBeVisible()
  await expect(nav.getByRole('button',{name:'Gym settings',exact:true})).toHaveCount(0)
  await expect(nav.getByRole('button',{name:'Platform admin',exact:true})).toHaveCount(0)
  await page.getByRole('button',{name:'Sign out'}).click()
@@ -55,8 +55,7 @@ test('role-based navigation strictly scopes menus for owner, staff, trainer, and
  await signIn(page,'trainer1@example.test')
  await expect(page.getByRole('heading',{name:'Member directory'})).toBeVisible()
  await expect(nav.getByRole('button',{name:'Training plans',exact:true})).toBeVisible()
- await expect(nav.getByRole('button',{name:'Payments',exact:true})).toHaveCount(0)
- await expect(nav.getByRole('button',{name:'Receipts',exact:true})).toHaveCount(0)
+ await expect(nav.getByRole('button',{name:'Payments & Receipts',exact:true})).toHaveCount(0)
  await expect(nav.getByRole('button',{name:'Gym settings',exact:true})).toHaveCount(0)
  await expect(nav.getByRole('button',{name:'Platform admin',exact:true})).toHaveCount(0)
  await page.getByRole('button',{name:'Sign out'}).click()

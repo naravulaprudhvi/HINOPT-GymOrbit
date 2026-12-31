@@ -62,3 +62,16 @@ Live HTTP headers from `https://hinopt-gymorbit.vercel.app/`:
 
 - **Firefox & WebKit re-run after nonce CSP change:** Not re-run in this pass (Docker Desktop unavailable locally). Earlier Chromium/CI run `52902388342` passed 33/33.
 - **Physical-device tests:** Real camera QR scanning (Android Chrome & iOS Safari), PWA install/offline fallback, Web Push delivery, and real Safari `Record renewal` dialog check remain manual.
+
+---
+
+## 5. OWASP ZAP Remediation Pass (31-12-2026)
+
+| Alert | Action Taken | Status |
+|---|---|---|
+| **CSP Header Not Set (`10038`)** | Removed `offline.html\|robots.txt\|sitemap.xml` from `proxy.ts` matcher and added strict fallback CSP (`no unsafe-eval`, `no unsafe-inline` in `script-src`) in `next.config.mjs`. | Applied — pending fresh isolated ZAP re-scan in CI |
+| **Cross-Domain Misconfiguration (`10098`)** | Audited entire codebase (`app/`, `lib/`, `proxy.ts`, `next.config.mjs`). Zero `Access-Control-Allow-Origin` headers emitted by app code. | Verified in source — no unsafe CORS headers |
+| **Cache-Control Security (`10049`) & Retrieved from Cache (`10050`)** | Added `Cache-Control: private, no-store, max-age=0, must-revalidate` & `Pragma: no-cache` on dynamic HTML in `proxy.ts`, and `Vary: Authorization, Cookie` + `Pragma: no-cache` on PDF receipts in `app/api/receipt/[id]/route.ts`. | Applied — pending fresh isolated ZAP re-scan in CI |
+| **Modern Web Application (`10109`)** | Informational technology-detection alert only. No code change required. | Accepted (Informational) |
+
+**Local verification (31-12-2026):** `npm run lint` PASS, `npm run typecheck` PASS, Vitest unit tests 19/19 PASS, `npm run build` PASS. DB-backed Vitest/pgTAP/Playwright/ZAP/k6/Android APK require push to GitHub Actions (Docker Desktop stopped locally).

@@ -2,6 +2,7 @@
 import {useCallback,useEffect,useMemo,useState} from 'react'
 import {Archive,CheckCircle2,Clock,Dumbbell,FileText,Pause,Play,Plus,RotateCcw,Trash2,UserCheck} from 'lucide-react'
 import {act,browser} from '@/lib/browser'
+import {formatDate} from '@/lib/date'
 import type {Context,Member} from '@/lib/model'
 import {DAYS_OF_WEEK,STARTER_TEMPLATES,type ExerciseType,type WorkoutDay,type WorkoutExercise} from '@/lib/workout-templates'
 import {Empty,Fields,Modal,Pill,Skeleton} from './Common'
@@ -230,12 +231,12 @@ export function WorkoutDesk(c:Context){
       {tab==='plans'&&member&&(myActivePlan?<>
         <article>
           <div className="split">
-            <div><h2>{myActivePlan.title}</h2><small>{myActivePlan.goal} · {myActivePlan.experience_level} · {myActivePlan.weekly_days} days/week · {myActivePlan.start_date}{myActivePlan.end_date?' to '+myActivePlan.end_date:''}</small></div>
+            <div><h2>{myActivePlan.title}</h2><small>{myActivePlan.goal} · {myActivePlan.experience_level} · {myActivePlan.weekly_days} days/week · {formatDate(myActivePlan.start_date,tz)}{myActivePlan.end_date?' to '+formatDate(myActivePlan.end_date,tz):''}</small></div>
             <Pill value={myActivePlan.status||'active'}/>
           </div>
           {myActivePlan.feedback&&<div className="notice"><strong>Trainer note:</strong> {myActivePlan.feedback}</div>}
           <div className="filters">
-            {memberSchedule.map(d=><button key={d.day} className={memberDay===d.day?'primary':''} onClick={()=>setMemberDay(d.day)}>{d.day.slice(0,3)}</button>)}
+            {memberSchedule.map(d=><button key={d.day} className={memberDay===d.day?'primary':''} onClick={()=>setMemberDay(d.day)}>{d.day.slice(0,3)}{d.day===todayName?' •':''}</button>)}
           </div>
           {activeDayObj&&(activeDayObj.rest_day?<Empty>{activeDayObj.day}: {activeDayObj.focus} (Rest day)</Empty>:<>
             <h3>{activeDayObj.day} — {activeDayObj.focus} ({activeDayObj.duration_minutes} min)</h3>
@@ -271,7 +272,7 @@ export function WorkoutDesk(c:Context){
         <article>
           <h2>Active member workout plans ({activePlans.length})</h2>
           {activePlans.map(p=><div className="record" key={p.id}>
-            <div><b>{p.title} · {memberName(p.member_id)}</b><small>{p.goal||'general_fitness'} · {p.experience_level||'beginner'} · {p.weekly_days||3}d/wk · {p.start_date||''}{p.end_date?' to '+p.end_date:''}</small></div>
+            <div><b>{p.title} · {memberName(p.member_id)}</b><small>{p.goal||'general_fitness'} · {p.experience_level||'beginner'} · {p.weekly_days||3}d/wk · {formatDate(p.start_date,tz)}{p.end_date?' to '+formatDate(p.end_date,tz):''}</small></div>
             <button onClick={()=>openPlanEditor(p.member_id,p)}>Edit</button>
             <button onClick={()=>run(async()=>{await act(gym.id,'wk_plan_archive',{id:p.id});await load()},'Workout plan archived')}><Archive size={14}/>Archive</button>
           </div>)}
@@ -304,11 +305,14 @@ export function WorkoutDesk(c:Context){
       </>}
 
       {tab==='diet'&&<article>
-        <h2>Diet schedules</h2>
-        {diets.map(d=><div key={d.id}>
-          <h3>{d.title} · {memberName(d.member_id)}</h3>
-          {d.attachment&&<button onClick={()=>run(async()=>{const res=await browser().storage.from('gym-private').download(d.attachment!);if(res.error)throw res.error;const a=document.createElement('a');a.href=URL.createObjectURL(res.data);a.download='diet-schedule.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)},'Attachment downloaded')}><FileText size={14}/>Download diet PDF</button>}
-          {d.content.map((entry,j)=><div className="line" key={j}>{Object.entries(entry).filter(([,v])=>v).map(([k,v])=>k+' · '+v).join(' / ')}</div>)}
+        <div className="split"><h2>Diet schedules</h2><small>{diets.length} assigned plan{diets.length===1?'':'s'}</small></div>
+        {diets.map((d,di)=><div className="diet-plan-card" key={d.id}>
+          <div className="split">
+            <div><h3>{d.title} · {memberName(d.member_id)}</h3><small>{di===0?'Current plan':'Previous plan'} · Updated {formatDate(d.updated_at,tz)}</small></div>
+            <span className={di===0?'pill active':'pill'}>{di===0?'Current':'Previous'}</span>
+          </div>
+          {d.attachment&&<div className="action-group"><button onClick={()=>run(async()=>{const res=await browser().storage.from('gym-private').download(d.attachment!);if(res.error)throw res.error;const a=document.createElement('a');a.href=URL.createObjectURL(res.data);a.download='diet-schedule.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)},'Attachment downloaded')}><FileText size={14}/>Download diet PDF</button></div>}
+          <div className="diet-grid">{d.content.map((entry,j)=><div className="diet-day" key={j}><b>{entry.day||`Day ${j+1}`}</b>{Object.entries(entry).filter(([k,v])=>k!=='day'&&v).map(([k,v])=><small key={k}><strong>{k.replace(/_/g,' ')}:</strong> {v}</small>)}</div>)}</div>
         </div>)}
         {!diets.length&&<Empty>No diet schedules assigned.</Empty>}
       </article>}
@@ -324,7 +328,7 @@ export function WorkoutDesk(c:Context){
           <h2>Workout history &amp; feedback</h2>
           {logs.map(l=><div className="record" key={l.id}>
             <div>
-              <b>{memberName(l.member_id)} · {l.day_of_week} ({l.session_date})</b> <Pill value={l.status==='completed'?'active':'pending'}/>
+              <b>{memberName(l.member_id)} · {l.day_of_week} ({formatDate(l.session_date,tz)})</b> <Pill value={l.status==='completed'?'active':'pending'}/>
               <small>{l.completed_exercises.filter(e=>e.completed).length}/{l.completed_exercises.length} exercises{l.notes?' · Note: '+l.notes:''}{l.trainer_feedback?' · Feedback: '+l.trainer_feedback:''}</small>
             </div>
             {(owner||trainer)&&<button onClick={()=>{setFeedbackLog(l);setModal('feedback')}}>Record feedback</button>}

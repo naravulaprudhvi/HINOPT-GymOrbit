@@ -33,8 +33,8 @@ test('owner UX: grouped nav, server-side payments filter, receipts, role guide &
  await expect(page.getByRole('navigation',{name:'Main navigation'})).toContainText('Billing & plans')
 
  // Server-side Payments search & status filter
- await navTo(page,'Payments',1440)
- await expect(page.getByRole('heading',{name:'Payments & renewals'})).toBeVisible()
+ await navTo(page,'Payments & Receipts',1440)
+ await expect(page.getByRole('heading',{name:'Payments & Receipts'})).toBeVisible()
  await expect(page.getByLabel('Search payments')).toBeVisible()
  await page.getByLabel('Filter payment status').selectOption('confirmed')
  await expect(page.getByRole('button',{name:'Clear filters'})).toBeVisible()
@@ -47,8 +47,9 @@ test('owner UX: grouped nav, server-side payments filter, receipts, role guide &
  const a11y=await new AxeBuilder({page}).disableRules(['color-contrast']).analyze()
  expect(a11y.violations).toEqual([])
 
- // Receipts view
- await navTo(page,'Receipts',1440)
+ // Receipts tab inside merged Payments & Receipts
+ await page.getByRole('tab',{name:/^Receipts/}).click()
+ await expect(page.getByRole('tab',{name:/^Receipts/})).toHaveAttribute('aria-selected','true')
  await expect(page.getByRole('heading',{name:'Receipt history'})).toBeVisible()
 
  // Gym accounts role guide & conditional Invite form
@@ -120,8 +121,8 @@ for(const width of [320,390,768,1440]){
   await signIn(page,'owner1@example.test')
   await expect(page.getByRole('heading',{name:'Studio overview'})).toBeVisible()
   await assertNoOverflow(page,`owner overview @${width}`)
-  await navTo(page,'Payments',width)
-  await expect(page.getByRole('heading',{name:'Payments & renewals'})).toBeVisible()
+  await navTo(page,'Payments & Receipts',width)
+  await expect(page.getByRole('heading',{name:'Payments & Receipts'})).toBeVisible()
   await assertNoOverflow(page,`owner payments @${width}`)
   await navTo(page,'Attendance',width)
   await expect(page.getByRole('heading',{name:'Attendance desk'})).toBeVisible()

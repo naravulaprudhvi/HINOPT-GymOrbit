@@ -85,11 +85,25 @@ section>article+article{margin-top:14px}
 .due,.pill{font-size:11px;padding:3px 9px;border-radius:999px;background:#f7ecc9;color:#6e5016;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
 .due{margin-left:auto}
 .pill{text-transform:capitalize;display:inline-flex;align-items:center}
-.active,.confirmed{background:#dff3e6;color:#1d5736}
-.expired,.rejected,.inactive{background:#fbe4de;color:#822e24}
-[data-dark=true] .active,[data-dark=true] .confirmed{background:#183b2a;color:#92e6b6}
-[data-dark=true] .expired,[data-dark=true] .rejected,[data-dark=true] .inactive{background:#3e1f1c;color:#f5aba1}
-[data-dark=true] .due,[data-dark=true] .pill:not(.active):not(.confirmed):not(.expired):not(.rejected):not(.inactive):not(.sim-badge){background:#3b3016;color:#f0d284}
+.active,.confirmed,.present{background:#dff3e6;color:#1d5736}
+.expired,.rejected,.inactive,.absent{background:#fbe4de;color:#822e24}
+[data-dark=true] .active,[data-dark=true] .confirmed,[data-dark=true] .present{background:#183b2a;color:#92e6b6}
+[data-dark=true] .expired,[data-dark=true] .rejected,[data-dark=true] .inactive,[data-dark=true] .absent{background:#3e1f1c;color:#f5aba1}
+[data-dark=true] .due,[data-dark=true] .pill:not(.active):not(.confirmed):not(.present):not(.expired):not(.rejected):not(.inactive):not(.absent):not(.sim-badge){background:#3b3016;color:#f0d284}
+.drawer-backdrop{position:fixed;inset:56px 0 0 0;background:rgba(8,18,15,.46);backdrop-filter:blur(2px);z-index:15}
+.badge-count{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:#f7ecc9;color:#6e5016;font-size:10px;font-weight:700;letter-spacing:.03em;text-transform:none}
+.detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:12px 0}
+.detail-card{display:grid;gap:4px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:13px}
+.detail-card small{font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+.section-details{border-top:1px solid var(--line);padding:10px 0}
+.section-details summary{cursor:pointer;font-weight:600;font-size:13.5px;display:flex;justify-content:space-between;align-items:center;gap:10px;list-style:none}
+.section-details summary::-webkit-details-marker{display:none}
+.section-details[open] summary{margin-bottom:8px}
+.diet-plan-card{border-top:1px solid var(--line);padding:14px 0}
+.diet-plan-card:first-of-type{border-top:0;padding-top:4px}
+.diet-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-top:10px}
+.diet-day{padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);display:grid;gap:3px}
+.att-code{display:block;font-style:normal;font-size:9.5px;font-weight:700;letter-spacing:.04em;opacity:.85}
 .bars{display:flex;align-items:end;justify-content:space-around;height:148px;padding:12px 0 8px}
 .bars>div{display:grid;justify-items:center;width:10%;gap:6px}
 .bars i{background:linear-gradient(180deg,#1b6651,#3b8e72);width:72%;border-radius:4px 4px 2px 2px;min-height:4px}
