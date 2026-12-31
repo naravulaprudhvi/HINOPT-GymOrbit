@@ -50,11 +50,11 @@ test('owner UX: grouped nav, server-side payments filter, receipts, role guide &
  // Receipts tab inside merged Payments & Receipts
  await page.getByRole('tab',{name:/^Receipts/}).click()
  await expect(page.getByRole('tab',{name:/^Receipts/})).toHaveAttribute('aria-selected','true')
- await expect(page.getByRole('heading',{name:'Receipt history'})).toBeVisible()
+ await expect(page.getByRole('heading',{name:'Payments & Receipts'})).toBeVisible()
 
  // Gym accounts role guide & conditional Invite form
  await navTo(page,'Gym settings',1440)
- await expect(page.getByRole('heading',{name:'Gym accounts'})).toBeVisible()
+ await expect(page.getByRole('heading',{name:'Gym accounts & roles'})).toBeVisible()
  await expect(page.locator('.role-guide')).toContainText('Reception staff')
  await page.getByRole('button',{name:'Invite account'}).click()
  await expect(page.getByLabel('Member record')).toHaveCount(0)
@@ -109,7 +109,7 @@ test('member UX: card QR explanation and attendance calendar legend',async({page
  await expect(page.locator('.hint')).toContainText('Show this card’s QR to reception staff')
  await navTo(page,'Attendance',390)
  await expect(page.getByLabel('Monthly attendance calendar')).toBeVisible()
- await expect(page.locator('.cal-legend')).toContainText('Present / checked in')
+ await expect(page.locator('.cal-legend')).toContainText('Present (P)')
  await expect(page.locator('.cal-head')).toContainText('Sun')
  await expect(page.locator('.cal-head')).toContainText('Sat')
 })
