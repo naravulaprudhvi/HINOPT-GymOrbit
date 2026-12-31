@@ -40,7 +40,7 @@ test('owner views all attendance categories, logs manual status with reason, and
   await page.getByRole('button',{name:'Record / mark'}).click()
   await page.getByLabel('Member (if Member category)').selectOption(m!.id)
   await page.getByLabel('Date').fill(testDate)
-  await page.getByLabel('Status').selectOption('leave')
+  await page.getByLabel('Status',{exact:true}).selectOption('leave')
   await page.getByLabel('Reason (required, 5+ chars)').fill('QA medical leave record')
   await page.getByRole('button',{name:'Save record'}).click()
   await expect(page.getByRole('status')).toContainText('Attendance recorded')

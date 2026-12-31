@@ -88,7 +88,8 @@ test('owner searches payments by UPI ref, escapes wildcards, corrects payment, a
   await page.getByRole('button',{name:'Clear filters'}).click()
 
   // Printable receipt dialog check
-  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Receipts',exact:true}).click()
+  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Payments & Receipts',exact:true}).click()
+  await page.getByRole('tab',{name:/^Receipts/}).click()
   const receiptRow=page.locator('.record').filter({hasText:name}).first()
   await expect(receiptRow).toContainText('1,999.00')
   await receiptRow.getByRole('button',{name:'Print'}).click()

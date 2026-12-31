@@ -32,7 +32,7 @@ jobs:
         working-directory: mobile/ios/App
         run: |
           xcodebuild \
-            -project App.xcodeproj \
+            -workspace App.xcworkspace \
             -scheme App \
             -configuration Debug \
             -destination 'generic/platform=iOS Simulator' \

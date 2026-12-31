@@ -62,3 +62,35 @@ Live HTTP headers from `https://hinopt-gymorbit.vercel.app/`:
 
 - **Firefox & WebKit re-run after nonce CSP change:** Not re-run in this pass (Docker Desktop unavailable locally). Earlier Chromium/CI run `52902388342` passed 33/33.
 - **Physical-device tests:** Real camera QR scanning (Android Chrome & iOS Safari), PWA install/offline fallback, Web Push delivery, and real Safari `Record renewal` dialog check remain manual.
+
+---
+
+## 5. OWASP ZAP Remediation Pass (31-12-2026)
+
+| Alert | Action Taken | Status |
+|---|---|---|
+| **CSP Header Not Set (`10038`)** | Removed `offline.html\|robots.txt\|sitemap.xml` from `proxy.ts` matcher and added strict fallback CSP (`no unsafe-eval`, `no unsafe-inline` in `script-src`) in `next.config.mjs`. | Applied — pending fresh isolated ZAP re-scan in CI |
+| **Cross-Domain Misconfiguration (`10098`)** | Audited entire codebase (`app/`, `lib/`, `proxy.ts`, `next.config.mjs`). Zero `Access-Control-Allow-Origin` headers emitted by app code. | Verified in source — no unsafe CORS headers |
+| **Cache-Control Security (`10049`) & Retrieved from Cache (`10050`)** | Added `Cache-Control: private, no-store, max-age=0, must-revalidate` & `Pragma: no-cache` on dynamic HTML in `proxy.ts`, and `Vary: Authorization, Cookie` + `Pragma: no-cache` on PDF receipts in `app/api/receipt/[id]/route.ts`. | Applied — pending fresh isolated ZAP re-scan in CI |
+| **Modern Web Application (`10109`)** | Informational technology-detection alert only. No code change required. | Accepted (Informational) |
+
+**Local verification (31-12-2026):** `npm run lint` PASS, `npm run typecheck` PASS, Vitest unit tests 19/19 PASS, `npm run build` PASS.
+
+### Fresh GitHub Actions Verification (`release/v1.5.0-verification`, `91b9d17`)
+| Workflow | Run ID | Result | Key Metrics |
+|---|---|---|---|
+| **Verify GymOrbit** | [`52951509741`](https://github.com/naravulaprudhvi/HINOPT-GymOrbit/actions/runs/52951509741) | **SUCCESS** | ESLint, TS, 40/40 pgTAP, 29/29 Vitest, **37/37 Playwright Chromium E2E** (incl. `improvements-v150.spec.ts`), OpenNext Worker, Wrangler dry run |
+| **QA Security & Load (Isolated)** | [`52951509749`](https://github.com/naravulaprudhvi/HINOPT-GymOrbit/actions/runs/52951509749) | **SUCCESS** | k6 baseline: 1,767 reqs (`43.84 req/s`, `p95` `5.08ms`, `0.00%` err); k6 5-role auth: 1,245 reqs (`27.44 req/s`, `p95` `15.33ms`, `0.00%` err); DB uniqueness integrity PASS; **OWASP ZAP: 65 PASS / 0 FAIL / 3 WARN** (`[10049]` Non-Storable Content x10 expected from `no-store`, `[10109]` Modern Web App x1 informational, `[90004]` COEP x7 justified) |
+| **Build Android (APK & AAB)** | [`52950508990`](https://github.com/naravulaprudhvi/HINOPT-GymOrbit/actions/runs/52950508990) | **SUCCESS** | Signed `v1.5.0` (`versionCode 7`) APK (`5.82 MB`) & AAB with persistent keystore |
+| **Verify iOS Build (Xcode)** | [`52951509946`](https://github.com/naravulaprudhvi/HINOPT-GymOrbit/actions/runs/52951509946) | **QUEUED** | Updated to `-workspace App.xcworkspace` (waiting on GitHub macOS runner pool) |
+
+### Live Deployed CORS Header Audit (`https://hinopt-gymorbit.vercel.app`)
+- `/` (`200 OK`): single nonce-based `Content-Security-Policy`, `Cache-Control: private, no-cache, no-store, max-age=0, must-revalidate`, **no `Access-Control-Allow-Origin` header**.
+- `/api/health` (`200 OK`): single nonce-based `Content-Security-Policy`, `Cache-Control: private, no-store, max-age=0`, `Pragma: no-cache`, `Vary: Authorization, Cookie`, **no `Access-Control-Allow-Origin` header**.
+- `/offline.html` & `/manifest.webmanifest` (`200 OK`): Vercel static CDN emits `Access-Control-Allow-Origin: *` for public static files in `public/` (no private or user-specific data). Fallback CSP now explicitly added for `/offline.html`, `/robots.txt`, and `/sitemap.xml` in `next.config.mjs`.
+
+### Remaining Unexecuted Items (Not Claimed as Passed)
+- **Firefox & WebKit full suite** after `v1.5.0` (Docker unavailable locally; Chromium 37/37 passed in CI).
+- **Lighthouse** automated run (not executed in this pass).
+- **iOS Xcode Simulator build** (`52951509946` queued on GitHub macOS runner pool).
+- **Physical-device tests** (Android `v1.5.0` APK back-to-home, drawer, `DD-MM-YYYY`, Present/Absent calendar, PDF share, camera QR, OneSignal push, real email OTP).

@@ -1,6 +1,6 @@
 'use client'
 import {useEffect,useState} from 'react'
-import {Activity,ArrowRight,Bell,CalendarCheck,ChevronDown,CircleDollarSign,ClipboardList,ContactRound,CreditCard,Dumbbell,LayoutDashboard,LogOut,Menu,MessageSquare,Moon,PanelTop,RefreshCw,Settings,Shield,Sun,Users} from 'lucide-react'
+import {Activity,ArrowRight,Bell,CalendarCheck,ChevronDown,CircleDollarSign,ClipboardList,ContactRound,CreditCard,Dumbbell,LayoutDashboard,LogOut,Menu,MessageSquare,Moon,RefreshCw,Settings,Shield,Sun,Users} from 'lucide-react'
 import type {Session} from '@supabase/supabase-js'
 import {browser} from '@/lib/browser'
 import {validateEmail,validateStrongPassword} from '@/lib/email'
@@ -13,9 +13,9 @@ import {Operations} from './Operations'
 import {WhatsAppSimulator} from './WhatsAppSimulator'
 import {AttendanceDesk} from './AttendanceDesk'
 import {WorkoutDesk} from './WorkoutDesk'
-const sections=[['overview','Overview',LayoutDashboard],['members','Members',Users],['renewals','Renewal queue',RefreshCw],['payments','Payments',CircleDollarSign],['attendance','Attendance',CalendarCheck],['plans','Membership plans',ClipboardList],['card','Membership card',CreditCard],['training','Training plans',Dumbbell],['receipts','Receipts',PanelTop],['simulator','WhatsApp demo',MessageSquare],['notifications','Notifications',Bell],['settings','Gym settings',Settings],['profile','Profile',ContactRound],['admin','Platform admin',Shield]] as const
-const navGroups:[string,string[]][]=[['Daily operations',['overview','members','renewals','attendance','card']],['Billing & plans',['payments','receipts','plans']],['Coaching',['training']],['Messaging',['simulator','notifications']],['Account & setup',['settings','profile','admin']]]
-const roles:Record<Role,string[]>={owner:['overview','members','renewals','payments','attendance','plans','training','receipts','simulator','notifications','settings'],staff:['overview','members','renewals','payments','attendance','plans','receipts','simulator'],trainer:['members','attendance','training'],member:['card','attendance','payments','receipts','training','simulator','notifications','profile'],admin:['admin']}
+const sections=[['overview','Overview',LayoutDashboard],['members','Members',Users],['renewals','Renewal queue',RefreshCw],['payments','Payments & Receipts',CircleDollarSign],['attendance','Attendance',CalendarCheck],['plans','Membership plans',ClipboardList],['card','Membership card',CreditCard],['training','Training plans',Dumbbell],['simulator','WhatsApp demo',MessageSquare],['notifications','Notifications',Bell],['settings','Gym settings',Settings],['profile','Profile',ContactRound],['admin','Platform admin',Shield]] as const
+const navGroups:[string,string[]][]=[['Daily operations',['overview','members','renewals','attendance','card']],['Billing & plans',['payments','plans']],['Coaching',['training']],['Messaging',['simulator','notifications']],['Account & setup',['settings','profile','admin']]]
+const roles:Record<Role,string[]>={owner:['overview','members','renewals','payments','attendance','plans','training','simulator','notifications','settings'],staff:['overview','members','renewals','payments','attendance','plans','simulator'],trainer:['members','attendance','training'],member:['card','attendance','payments','training','simulator','notifications','profile'],admin:['admin']}
 export default function Workspace(){
  const [session,setSession]=useState<Session|null>(null),[ready,setReady]=useState(false),[gyms,setGyms]=useState<Gym[]>([]),[access,setAccess]=useState<Record<string,Role>>({}),[gymId,selectGym]=useState(''),[view,setView]=useState(''),[focus,setFocus]=useState(''),[rev,setRev]=useState(0),[notice,setNotice]=useState(''),[error,setError]=useState(''),[dark,setDark]=useState(false),[menu,setMenu]=useState(false),[authBusy,setAuthBusy]=useState(false),[password,setPassword]=useState(false),[recover,setRecover]=useState(false)
  const [otpStep,setOtpStep]=useState(false),[recoverEmail,setRecoverEmail]=useState(''),[otpAttempts,setOtpAttempts]=useState(0),[cooldown,setCooldown]=useState(0),[emailHint,setEmailHint]=useState('')
@@ -82,9 +82,38 @@ export default function Workspace(){
   })()
   return()=>{live=false;clearTimeout(timer)}
  },[user,rev])
- useEffect(()=>{queueMicrotask(()=>{const p=new URLSearchParams(location.search);const v=p.get('view');setView(v==='membership'?'card':v==='renew'?'payments':v||'');setFocus(p.get('receipt')||p.get('entrance')||(v==='renew'?'new':''))})},[])
+ useEffect(()=>{queueMicrotask(()=>{const p=new URLSearchParams(location.search);const v=p.get('view');setView(v==='membership'?'card':v==='renew'?'payments':v==='receipts'?'payments':v||'');setFocus(p.get('receipt')||p.get('entrance')||(v==='renew'?'new':v==='receipts'?'receipts':''))})},[])
+ useEffect(()=>{
+  if(!menu)return
+  const prev=document.body.style.overflow
+  document.body.style.overflow='hidden'
+  const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape')setMenu(false)}
+  window.addEventListener('keydown',onKey)
+  return()=>{document.body.style.overflow=prev;window.removeEventListener('keydown',onKey)}
+ },[menu])
  const gym=gyms.find(x=>x.id===gymId),role=access[gymId],current=role?(roles[role].includes(view)?view:roles[role][0]):''
- function go(v:string,id=''){setView(v);setFocus(id);setNotice('');setError('');setMenu(false)}
+ function go(v:string,id=''){
+  const target=v==='receipts'?'payments':v
+  const nextFocus=v==='receipts'?(id||'receipts'):id
+  setView(target);setFocus(nextFocus);setNotice('');setError('');setMenu(false)
+ }
+ useEffect(()=>{
+  const home=role?roles[role][0]:''
+  const w=window as unknown as {__gymorbitGoHome?:()=>boolean}
+  w.__gymorbitGoHome=()=>{
+   if(menu){setMenu(false);return true}
+   if(role&&home&&current&&current!==home){
+    setView(home);setFocus('');setNotice('');setError('');return true
+   }
+   return false
+  }
+  return()=>{delete w.__gymorbitGoHome}
+ },[role,current,menu])
+ function signOut(){
+  ;(window as unknown as {GymOrbitNative?:{cancelDailyReminder?:()=>boolean}}).GymOrbitNative?.cancelDailyReminder?.()
+  void logoutOneSignalWeb()
+  void browser().auth.signOut().finally(()=>{try{history.replaceState(null,'','/')}catch{}})
+ }
  function refresh(){setRev(x=>x+1)}
  async function run(work:()=>Promise<unknown>,message='Saved'){setError('');try{await work();setNotice(message);refresh()}catch(e){setError((e as Error).message)}}
  const theme=<button className="iconbtn" aria-label="Toggle theme" onClick={()=>{setDark(!dark);localStorage.setItem('orbit-theme',dark?'light':'dark')}}>{dark?<Sun size={18}/>:<Moon size={18}/>}</button>
@@ -139,5 +168,5 @@ export default function Workspace(){
  {!password&&<button className="textbtn" onClick={()=>{setRecover(!recover);setOtpStep(false);setOtpAttempts(0);setEmailHint('');setNotice('');setError('')}}>{recover?'Return to sign in':'Forgot password?'}</button>}
  {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}</div><small>Hinopt GymOrbit</small></div><div className="login-art"><Activity size={44}/><div className="rings" aria-hidden="true"><i/><i/><i/></div><h2>Manage.<br/>Engage.<br/><em>Grow.</em></h2></div></main>
  const context=gym&&role?{gym,role,view:current,focus,go,refresh,run,revision:rev}:null
- return <div className="shell" data-dark={dark}><aside className={menu?'open':''}><Brand/><div className="gymselect"><span className="gymicon"><Dumbbell size={19}/></span><label>Workspace<select aria-label="Gym workspace" value={gymId} onChange={e=>{selectGym(e.target.value);go('')}}>{gyms.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label><ChevronDown size={14}/></div><nav aria-label="Main navigation">{navGroups.map(([group,ids])=>{const visible=ids.filter(id=>role&&roles[role].includes(id));if(!visible.length)return null;return <div className="navgroup" key={group}><div className="navtitle">{group}</div>{visible.map(id=>{const entry=sections.find(s=>s[0]===id);if(!entry)return null;const [,title,Icon]=entry;return <button key={id} className={current===id?'selected':''} onClick={()=>go(id)}><Icon size={18}/>{title}{current===id&&<ArrowRight size={14}/>}</button>})}</div>})}</nav><div className="account"><b>{role||'Account'}</b><small>{session.user.email}</small><button onClick={()=>{(window as unknown as {GymOrbitNative?:{cancelDailyReminder?:()=>boolean}}).GymOrbitNative?.cancelDailyReminder?.();void logoutOneSignalWeb();void browser().auth.signOut()}}><LogOut size={16}/>Sign out</button></div></aside><main className="main"><header><button className="mobile" aria-label="Open navigation" onClick={()=>setMenu(!menu)}><Menu/></button><span>Workspace <b>/</b> {sections.find(([id])=>id===current)?.[1]||'Access'}</span><div>{theme}</div></header><div className="page">{error&&<div role="alert" className="error">{error}</div>}{notice&&<div role="status" className="notice">{notice}</div>}{context?<section key={gymId+current+focus}>{current==='overview'?<Dashboard {...context}/>:current==='members'||current==='renewals'?<Directory {...context}/>:current==='simulator'?<WhatsAppSimulator {...context}/>:current==='attendance'?<AttendanceDesk {...context}/>:current==='training'?<WorkoutDesk {...context}/>:<Operations {...context}/>}</section>:<p>{authBusy?'Loading workspace…':'Your account has no active gym assignment. Contact your gym owner.'}</p>}</div></main></div>
+ return <div className="shell" data-dark={dark}>{menu&&<div className="drawer-backdrop" aria-hidden="true" onClick={()=>setMenu(false)}/>}<aside className={menu?'open':''}><Brand/><div className="gymselect"><span className="gymicon"><Dumbbell size={19}/></span><label>Workspace<select aria-label="Gym workspace" value={gymId} onChange={e=>{selectGym(e.target.value);go('')}}>{gyms.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label><ChevronDown size={14}/></div><nav aria-label="Main navigation">{navGroups.map(([group,ids])=>{const visible=ids.filter(id=>role&&roles[role].includes(id));if(!visible.length)return null;return <div className="navgroup" key={group}><div className="navtitle">{group}</div>{visible.map(id=>{const entry=sections.find(s=>s[0]===id);if(!entry)return null;const [,title,Icon]=entry;return <button key={id} className={current===id?'selected':''} onClick={()=>go(id)}><Icon size={18}/>{title}{current===id&&<ArrowRight size={14}/>}</button>})}</div>})}</nav><div className="account"><b>{role||'Account'}</b><small>{session.user.email}</small><button onClick={signOut}><LogOut size={16}/>Sign out</button></div></aside><main className="main"><header><button className="mobile" aria-label={menu?'Close navigation':'Open navigation'} aria-expanded={menu} onClick={()=>setMenu(!menu)}><Menu/></button><span>Workspace <b>/</b> {sections.find(([id])=>id===current)?.[1]||'Access'}</span><div>{theme}</div></header><div className="page">{error&&<div role="alert" className="error">{error}</div>}{notice&&<div role="status" className="notice">{notice}</div>}{context?<section key={gymId+current+focus}>{current==='overview'?<Dashboard {...context}/>:current==='members'||current==='renewals'?<Directory {...context}/>:current==='simulator'?<WhatsAppSimulator {...context}/>:current==='attendance'?<AttendanceDesk {...context}/>:current==='training'?<WorkoutDesk {...context}/>:<Operations {...context}/>}</section>:<p>{authBusy?'Loading workspace…':'Your account has no active gym assignment. Contact your gym owner.'}</p>}</div></main></div>
 }

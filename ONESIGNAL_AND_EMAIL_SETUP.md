@@ -11,8 +11,9 @@ This guide covers the **owner-side external configuration** needed to activate l
 | `NEXT_PUBLIC_ONESIGNAL_APP_ID` | Public | OneSignal Dashboard → Settings → Keys & IDs → App ID |
 | `ONESIGNAL_APP_ID` | Server | Same App ID |
 | `ONESIGNAL_REST_API_KEY` | **Secret (server only — never expose in client/mobile)** | OneSignal Dashboard → Settings → Keys & IDs → REST API Key |
+| `ONESIGNAL_IDENTITY_JWT_SECRET` | **Secret (optional, server only)** | Enables short-lived HS256 JWT (`jwtToken`) for OneSignal v16 Identity Verification (`login(externalId, jwtToken)`). If unset, falls back to legacy HMAC `identityHash`. |
 
-> When these are unset, `/api/jobs` safely falls back to existing Web Push (`VAPID_*`) without duplicating notifications, and `/api/onesignal/identity` returns `{ configured: false }`.
+> Current status (`990d1da`): Web worker (`public/OneSignalSDKWorker.js`, scope `/onesignal/`), client helper (`lib/onesignal-web.ts` with fail-closed token passing), Capacitor plugin (`onesignal-cordova-plugin@5.2.15`), and restart-proof OTP lockout (`202612310002_recovery_rate_limit.sql`) are all implemented and CI-verified. When OneSignal keys are unset, `/api/jobs` safely falls back to existing Web Push (`VAPID_*`) without duplicating notifications, and `/api/onesignal/identity` returns `{ configured: false }`.
 
 ---
 

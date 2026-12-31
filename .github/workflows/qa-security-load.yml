@@ -1,7 +1,7 @@
 name: QA Security & Load (Isolated)
 on:
   push:
-    branches: [qa/full-ci-verification, qa/authenticated-load-cron]
+    branches: [qa/full-ci-verification, qa/authenticated-load-cron, release/v1.5.0-verification]
   workflow_dispatch:
 permissions:
   contents: read

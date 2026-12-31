@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CalendarCheck, Download, LogIn, LogOut, QrCode, Search, ShieldAlert } from 'lucide-react'
 import { act, browser } from '@/lib/browser'
 import { csvCell } from '@/lib/domain'
+import { formatDate, formatDateTime, formatDuration, formatTime, isDateWithinTerm, todayIso } from '@/lib/date'
 import type { Context, Member } from '@/lib/model'
 import { Empty, Fields, Modal, Pill, Qr, Scanner, Skeleton } from './Common'
 
@@ -13,6 +14,9 @@ interface AttRow {
 }
 interface StaffInfo { user_id: string; role: string; active: boolean; full_name: string; email: string | null }
 interface CorrectionRow { id: string; attendance_id: string; reason: string; original: { status?: string }; revised: { status?: string }; created_at: string }
+
+const isPresentStatus = (s: string) => ['present', 'checked_in', 'checked_out', 'corrected'].includes(s)
+const memberDisplayStatus = (s: string): 'present' | 'absent' => (isPresentStatus(s) ? 'present' : 'absent')
 
 export function AttendanceDesk(c: Context) {
   const { gym, role, focus, run, revision } = c
@@ -25,6 +29,7 @@ export function AttendanceDesk(c: Context) {
   const [myId, setMyId] = useState('')
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
   const [search, setSearch] = useState('')
   const [assignedOnly, setAssignedOnly] = useState(false)
   const [busy, setBusy] = useState(true)
@@ -33,7 +38,7 @@ export function AttendanceDesk(c: Context) {
   const [picked, setPicked] = useState<AttRow | null>(null)
 
   const tz = gym.timezone || 'Asia/Kolkata'
-  const todayLocal = useMemo(() => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date()), [tz])
+  const todayLocal = useMemo(() => todayIso(tz), [tz])
 
   const load = useCallback(async () => {
     setBusy(true); setError('')
@@ -47,7 +52,7 @@ export function AttendanceDesk(c: Context) {
       if (toDate) q = q.lte('attendance_date', toDate)
       const [aRes, mRes, pRes, cRes] = await Promise.all([
         q,
-        db.from('member_directory').select('id,full_name,member_code,trainer_id,user_id').eq('gym_id', gym.id).order('full_name'),
+        db.from('member_directory').select('id,full_name,member_code,trainer_id,user_id,start_date,end_date,membership_status').eq('gym_id', gym.id).order('full_name'),
         owner ? db.rpc('gym_staff_directory', { g: gym.id }) : Promise.resolve({ data: [], error: null }),
         owner ? db.from('attendance_corrections').select('*').eq('gym_id', gym.id).order('created_at', { ascending: false }).limit(50) : Promise.resolve({ data: [], error: null })
       ])
@@ -80,8 +85,7 @@ export function AttendanceDesk(c: Context) {
   }
 
   const todayCounts = useMemo(() => {
-    const ok = (s: string) => ['present', 'checked_in', 'checked_out', 'corrected'].includes(s)
-    const todayRows = rows.filter(r => r.attendance_date === todayLocal && ok(r.status))
+    const todayRows = rows.filter(r => r.attendance_date === todayLocal && isPresentStatus(r.status))
     return {
       members: todayRows.filter(r => r.category === 'member').length,
       staff: todayRows.filter(r => r.category === 'staff').length,
@@ -93,25 +97,39 @@ export function AttendanceDesk(c: Context) {
     const q = search.trim().toLowerCase()
     return rows.filter(r => {
       if (tab === 'mine') {
-        if (member) return r.category === 'member'
-        return (r.category === 'staff' || r.category === 'trainer') && r.user_id === myId
+        if (member) {
+          if (r.category !== 'member') return false
+        } else if (!((r.category === 'staff' || r.category === 'trainer') && r.user_id === myId)) {
+          return false
+        }
+      } else if (tab === 'corrections') {
+        return false
+      } else if (r.category !== tab) {
+        return false
       }
-      if (tab === 'corrections') return false
-      if (r.category !== tab) return false
       if (trainer && assignedOnly && r.category === 'member') {
         const m = r.member_id ? memberById.get(r.member_id) : undefined
         if (!m || m.trainer_id !== myId) return false
+      }
+      if (statusFilter !== 'all') {
+        if (r.category === 'member' || member) {
+          if (memberDisplayStatus(r.status) !== statusFilter) return false
+        } else if (r.status !== statusFilter) {
+          return false
+        }
       }
       if (q && !labelFor(r).toLowerCase().includes(q) && !r.status.toLowerCase().includes(q)) return false
       return true
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, tab, member, myId, trainer, assignedOnly, search, memberById, personById])
+  }, [rows, tab, member, myId, trainer, assignedOnly, statusFilter, search, memberById, personById])
 
   const myToday = useMemo(() => {
     if (member) return rows.find(r => r.category === 'member' && r.attendance_date === todayLocal)
     return rows.find(r => (r.category === 'staff' || r.category === 'trainer') && r.user_id === myId && r.attendance_date === todayLocal)
   }, [rows, member, myId, todayLocal])
+
+  const me = members[0]
 
   const monthStats = useMemo(() => {
     const monthPrefix = todayLocal.slice(0, 7)
@@ -123,15 +141,25 @@ export function AttendanceDesk(c: Context) {
     const daysInMonth = new Date(y, m, 0).getDate()
     const cells = Array.from({ length: daysInMonth }, (_, i) => {
       const d = monthPrefix + '-' + String(i + 1).padStart(2, '0')
-      return { date: d, day: i + 1, status: byDate.get(d) || '' }
+      const rawStatus = byDate.get(d)
+      // Respect active membership period, future dates, and do not mark today absent before day ends.
+      const eligible = member ? isDateWithinTerm(d, me?.start_date, me?.end_date) : true
+      const isPast = d < todayLocal
+      let state: 'present' | 'absent' | 'none' = 'none'
+      if (rawStatus) {
+        state = memberDisplayStatus(rawStatus)
+      } else if (member && eligible && isPast) {
+        state = 'absent'
+      }
+      return { date: d, day: i + 1, state, eligible }
     })
-    const visits = mine.filter(r => ['present', 'checked_in', 'checked_out', 'corrected'].includes(r.status)).length
-    return { visits, cells, monthLabel, leading }
-  }, [rows, member, myId, todayLocal])
+    const visits = cells.filter(x => x.state === 'present').length
+    const absences = cells.filter(x => x.state === 'absent').length
+    return { visits, absences, cells, monthLabel, leading }
+  }, [rows, member, myId, todayLocal, me?.start_date, me?.end_date])
 
   const origin = typeof location === 'undefined' ? '' : location.origin
   const entrance = origin + '/?gym=' + gym.id + '&view=attendance&entrance=' + gym.id
-  const me = members[0]
 
   async function scanQr(value: string) {
     if (member) {
@@ -147,19 +175,23 @@ export function AttendanceDesk(c: Context) {
   }
 
   function exportCsv() {
-    const lines = [['Date', 'Category', 'Name', 'Status', 'Check-in', 'Check-out', 'Method', 'Correction reason'].map(csvCell).join(',')]
+    const lines = [['Date', 'Category', 'Name', 'Status', 'Check-in', 'Check-out', 'Duration', 'Method', 'Correction reason'].map(csvCell).join(',')]
     for (const r of filtered) {
-      lines.push([r.attendance_date, r.category, labelFor(r), r.status, r.check_in_at, r.check_out_at || '', r.check_in_method, r.correction_reason || ''].map(csvCell).join(','))
+      const displayStatus = r.category === 'member' ? memberDisplayStatus(r.status) : r.status
+      lines.push([formatDate(r.attendance_date, tz), r.category, labelFor(r), displayStatus, formatTime(r.check_in_at, tz), r.check_out_at ? formatTime(r.check_out_at, tz) : '', formatDuration(r.check_in_at, r.check_out_at), r.check_in_method, r.correction_reason || ''].map(csvCell).join(','))
     }
     const blob = new Blob([lines.join('\r\n')], { type: 'text/csv' })
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `attendance-${tab}-${todayLocal}.csv`; a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   }
 
+  const hasFilters = Boolean(search || fromDate || toDate || statusFilter !== 'all' || assignedOnly)
+  const resetFilters = () => { setSearch(''); setFromDate(''); setToDate(''); setStatusFilter('all'); setAssignedOnly(false) }
+
   return <>
     <div className="eyebrow">{gym.name} · {tz}</div>
     <div className="titlebar">
-      <div><h1>Attendance desk</h1><p>{owner ? 'Members, reception staff, and trainer attendance with audited corrections.' : member ? 'Check in, view monthly visits, and track your attendance calendar.' : 'Manage check-ins and track your own attendance.'}</p></div>
+      <div><h1>Attendance desk</h1><p>{owner ? 'Members, reception staff, and trainer attendance with audited corrections.' : member ? 'Check in, check out, and view your Present / Absent calendar.' : 'Manage check-ins and track your own attendance.'}</p></div>
       <div className="actions">
         {(owner || staff) && <><button onClick={() => setModal('scan')}><QrCode size={15} />Scan member QR</button><button onClick={() => setModal('print')}>Entrance QR</button><button className="primary" onClick={() => setModal('checkin')}>Check in</button></>}
         {owner && <><button onClick={() => setModal('record')}><ShieldAlert size={15} />Record / mark</button><button onClick={exportCsv}><Download size={15} />Export CSV</button></>}
@@ -185,20 +217,22 @@ export function AttendanceDesk(c: Context) {
 
     {(member || staff || trainer) && <article>
       <div className="split">
-        <div><h2>{member ? `This month’s visits · ${monthStats.monthLabel}` : 'My attendance'}</h2><small>{busy ? 'Loading attendance…' : `${monthStats.visits} visit(s) this month · Today: ${myToday ? myToday.status.replace('_', ' ') : 'Not checked in'}`}</small></div>
+        <div>
+          <h2>{member ? `This month’s attendance · ${monthStats.monthLabel}` : 'My attendance'}</h2>
+          <small>{busy ? 'Loading attendance…' : member ? `${monthStats.visits} Present · ${monthStats.absences} Absent · Today: ${myToday ? (myToday.check_out_at ? `Present (Checked out · ${formatDuration(myToday.check_in_at, myToday.check_out_at)})` : `Present (Checked in at ${formatTime(myToday.check_in_at, tz)})`) : 'Not checked in yet'}` : `${monthStats.visits} visit(s) this month · Today: ${myToday ? (myToday.check_out_at ? `Checked out (${formatDuration(myToday.check_in_at, myToday.check_out_at)})` : `Checked in at ${formatTime(myToday.check_in_at, tz)}`) : 'Not checked in'}`}</small>
+        </div>
         {member && !busy && !gym.staff_checkin_only && !myToday && me && <button onClick={() => run(async () => { await act(gym.id, 'att_checkin', { category: 'member', member: me.id, entrance: gym.id }); await load() }, 'Checked in')}>Quick check-in</button>}
       </div>
       {member && <>
         <div className="cal-head" aria-hidden="true">{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => <span key={d}>{d}</span>)}</div>
         <div className="att-cal" aria-label={`Monthly attendance calendar for ${monthStats.monthLabel}`}>
           {Array.from({ length: monthStats.leading }).map((_, i) => <div key={'b' + i} className="att-day blank" aria-hidden="true" />)}
-          {monthStats.cells.map(cell => <div key={cell.date} className={'att-day ' + (cell.status || 'none')} title={`${cell.date}: ${cell.status || 'no visit'}`}><span>{cell.day}</span></div>)}
+          {monthStats.cells.map(cell => <div key={cell.date} className={'att-day ' + cell.state} title={`${formatDate(cell.date, tz)}: ${cell.state === 'present' ? 'Present' : cell.state === 'absent' ? 'Absent' : 'No active plan / upcoming'}`}><span>{cell.day}</span>{cell.state !== 'none' && <em className="att-code">{cell.state === 'present' ? 'P' : 'A'}</em>}</div>)}
         </div>
         <div className="cal-legend">
-          <span><i className="cal-swatch present" />Present / checked in</span>
-          <span><i className="cal-swatch absent" />Absent</span>
-          <span><i className="cal-swatch leave" />Leave</span>
-          <span><i className="cal-swatch" />No visit</span>
+          <span><i className="cal-swatch present" />Present (P)</span>
+          <span><i className="cal-swatch absent" />Absent (A)</span>
+          <span><i className="cal-swatch" />No active plan / future date</span>
         </div>
       </>}
     </article>}
@@ -222,20 +256,33 @@ export function AttendanceDesk(c: Context) {
         {!member && <label><Search size={15} /><input aria-label="Search attendance" placeholder="Search name or status" value={search} onChange={e => setSearch(e.target.value)} /></label>}
         <label>From<input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} /></label>
         <label>To<input type="date" value={toDate} onChange={e => setToDate(e.target.value)} /></label>
+        <label>Status<select aria-label="Attendance status" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+          <option value="all">All statuses</option>
+          <option value="present">Present</option>
+          <option value="absent">Absent</option>
+          {!member && tab !== 'member' && <><option value="leave">Leave</option><option value="checked_in">Checked in</option><option value="checked_out">Checked out</option></>}
+        </select></label>
+        {hasFilters && <button type="button" className="subtle" onClick={resetFilters}>Reset filters</button>}
       </div>}
 
       {busy ? <Skeleton rows={4} label="Loading attendance…"/> : tab === 'corrections' ? <>
-        {corrections.map(cr => <div className="record" key={cr.id}><div><b>{cr.reason}</b><small>{cr.original.status || '—'} → {cr.revised.status || '—'} · {cr.created_at.slice(0, 16).replace('T', ' ')}</small></div></div>)}
+        {corrections.map(cr => <div className="record" key={cr.id}><div><b>{cr.reason}</b><small>{cr.original.status || '—'} → {cr.revised.status || '—'} · {formatDateTime(cr.created_at, tz)}</small></div></div>)}
         {!corrections.length && <Empty>No attendance corrections recorded.</Empty>}
       </> : <>
-        {filtered.map(r => <div className="record" key={r.id}>
-          <div>
-            <b>{labelFor(r)}</b> <Pill value={r.status} />
-            <small>{r.attendance_date} · In: {new Date(r.check_in_at).toLocaleTimeString('en-IN', { timeZone: tz, hour: '2-digit', minute: '2-digit' })}{r.check_out_at ? ' · Out: ' + new Date(r.check_out_at).toLocaleTimeString('en-IN', { timeZone: tz, hour: '2-digit', minute: '2-digit' }) : ''} · {r.check_in_method}{r.correction_reason ? ' · ' + r.correction_reason : ''}</small>
+        {filtered.map(r => {
+          const isMem = r.category === 'member'
+          const displayStatus = isMem ? memberDisplayStatus(r.status) : r.status
+          const dur = formatDuration(r.check_in_at, r.check_out_at)
+          const stateText = r.check_out_at ? `Checked out${dur ? ' (' + dur + ')' : ''}` : isPresentStatus(r.status) ? 'Checked in' : ''
+          return <div className="record" key={r.id}>
+            <div>
+              <b>{labelFor(r)}</b> <Pill value={displayStatus} />
+              <small>{formatDate(r.attendance_date, tz)} · In: {formatTime(r.check_in_at, tz)}{r.check_out_at ? ' · Out: ' + formatTime(r.check_out_at, tz) : ''}{stateText ? ' · ' + stateText : ''} · {r.check_in_method}{r.correction_reason ? ' · ' + r.correction_reason : ''}</small>
+            </div>
+            {(owner || (staff && r.category === 'member')) && !r.check_out_at && isPresentStatus(r.status) && <button onClick={() => run(async () => { await act(gym.id, 'att_checkout', { id: r.id }); await load() }, 'Checked out')}>Check out</button>}
+            {owner && <button onClick={() => { setPicked(r); setModal('correct') }}>Correct</button>}
           </div>
-          {(owner || (staff && r.category === 'member')) && !r.check_out_at && ['checked_in', 'present'].includes(r.status) && <button onClick={() => run(async () => { await act(gym.id, 'att_checkout', { id: r.id }); await load() }, 'Checked out')}>Check out</button>}
-          {owner && <button onClick={() => { setPicked(r); setModal('correct') }}>Correct</button>}
-        </div>)}
+        })}
         {!filtered.length && <Empty>No attendance records match this view.</Empty>}
       </>}
     </article>
