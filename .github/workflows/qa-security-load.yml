@@ -67,14 +67,22 @@ jobs:
       - name: Verify post-load database integrity (no duplicate attendance rows)
         run: |
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -c "
-            SELECT CASE WHEN EXISTS (
-              SELECT 1 FROM public.attendance WHERE category IN ('staff','trainer')
-              GROUP BY gym_id, user_id, attendance_date HAVING count(*) > 1
-            ) THEN (SELECT 1/0) ELSE 1 END AS personnel_attendance_unique_ok;
-            SELECT CASE WHEN EXISTS (
-              SELECT 1 FROM public.attendance WHERE category = 'member'
-              GROUP BY gym_id, member_id, attendance_date HAVING count(*) > 1
-            ) THEN (SELECT 1/0) ELSE 1 END AS member_attendance_unique_ok;
+            DO \$\$
+            BEGIN
+              IF EXISTS (
+                SELECT 1 FROM public.attendance WHERE category IN ('staff','trainer')
+                GROUP BY gym_id, user_id, attendance_date HAVING count(*) > 1
+              ) THEN
+                RAISE EXCEPTION 'Duplicate personnel attendance rows detected';
+              END IF;
+              IF EXISTS (
+                SELECT 1 FROM public.attendance WHERE category = 'member'
+                GROUP BY gym_id, member_id, attendance_date HAVING count(*) > 1
+              ) THEN
+                RAISE EXCEPTION 'Duplicate member attendance rows detected';
+              END IF;
+            END
+            \$\$;
           "
       - name: Run OWASP ZAP baseline scan (isolated localhost)
         run: |
