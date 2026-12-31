@@ -6,7 +6,7 @@ button:disabled{opacity:.48;cursor:not-allowed}
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #0f766e;outline-offset:2px}
 .shell,.login{--bg:#f4f5f3;--panel:#ffffff;--ink:#111917;--sub:#4d5c55;--line:#e1e5e0;--soft:#ebf0ec;--green:#145342;--teal:#0f766e;--shadow:0 1px 2px rgba(17,25,23,.04),0 6px 18px rgba(17,25,23,.03);color:var(--ink);background:var(--bg);min-height:100dvh}
 [data-dark=true]{--bg:#0c1210;--panel:#131c19;--ink:#eef2ef;--sub:#9db0a6;--line:#23302b;--soft:#1b2823;--green:#86e0be;--teal:#5eead4;--shadow:0 1px 2px rgba(0,0,0,.35),0 8px 24px rgba(0,0,0,.28);color-scheme:dark}
-button,.button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 13px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;font-size:13px;font-weight:560;text-decoration:none;transition:background .14s ease,border-color .14s ease,color .14s ease}
+button,.button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 13px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;font-size:13px;font-weight:560;text-decoration:none;touch-action:manipulation;transition:background .14s ease,border-color .14s ease,color .14s ease}
 button:hover:not(:disabled),.button:hover{background:var(--soft);border-color:color-mix(in srgb,var(--line),var(--ink) 16%)}
 button.primary,.primary{background:#145342;color:#fff;border-color:#145342;font-weight:600}
 button.primary:hover:not(:disabled),.primary:hover{background:#1b6651;border-color:#1b6651;color:#fff}
@@ -52,7 +52,7 @@ nav button.selected{background:var(--soft);color:var(--green);font-weight:600}
 .main header{height:56px;position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;padding:0 clamp(16px,3vw,36px);font-size:13px;color:var(--sub)}
 header b{margin:0 8px;color:var(--line);font-weight:400}
 .mobile{display:none}
-.page{padding:26px clamp(16px,3vw,36px) 56px;max-width:1360px;margin:auto}
+.page{padding:26px clamp(16px,3vw,36px) calc(56px + env(safe-area-inset-bottom,0px));max-width:1360px;margin:auto}
 .titlebar,.split,.actions,.line,.record,.filters,.pagination{display:flex;align-items:center;gap:10px}
 .titlebar,.split,.line{justify-content:space-between}
 .titlebar{margin-bottom:20px;align-items:flex-end}

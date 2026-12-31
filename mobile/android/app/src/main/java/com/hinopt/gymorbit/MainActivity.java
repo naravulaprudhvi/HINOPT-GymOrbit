@@ -1,5 +1,275 @@
 package com.hinopt.gymorbit;
 
-import com.getcapacitor.BridgeActivity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.util.Base64;
+import android.view.View;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.widget.Toast;
 
-public class MainActivity extends BridgeActivity {}
+import androidx.activity.OnBackPressedCallback;
+import androidx.core.content.FileProvider;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+
+import com.getcapacitor.Bridge;
+import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.util.regex.Pattern;
+
+public class MainActivity extends BridgeActivity {
+    private static final String TRUSTED_HOST = "hinopt-gymorbit.vercel.app";
+    private static final int MAX_PDF_BYTES = 10 * 1024 * 1024;
+    private static final Pattern SAFE_NAME = Pattern.compile("[^a-zA-Z0-9._-]");
+    private long lastBackPressMs = 0L;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        // AND-001: Safe-area, status bar, display cutout, navigation bar & keyboard inset handling
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        int barColor = Color.parseColor("#12332a");
+        getWindow().setStatusBarColor(barColor);
+        getWindow().setNavigationBarColor(barColor);
+        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (controller != null) {
+            controller.setAppearanceLightStatusBars(false);
+            controller.setAppearanceLightNavigationBars(false);
+        }
+
+        View contentRoot = findViewById(android.R.id.content);
+        if (contentRoot != null) {
+            contentRoot.setBackgroundColor(barColor);
+            ViewCompat.setOnApplyWindowInsetsListener(contentRoot, (view, windowInsets) -> {
+                Insets bars = windowInsets.getInsets(
+                        WindowInsetsCompat.Type.systemBars()
+                                | WindowInsetsCompat.Type.displayCutout()
+                                | WindowInsetsCompat.Type.ime()
+                );
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return WindowInsetsCompat.CONSUMED;
+            });
+            ViewCompat.requestApplyInsets(contentRoot);
+        }
+
+        Bridge bridge = getBridge();
+        if (bridge == null || bridge.getWebView() == null) {
+            return;
+        }
+
+        WebView webView = bridge.getWebView();
+        // AND-002: Clean WebView viewport & scrolling behavior
+        WebSettings settings = webView.getSettings();
+        settings.setDomStorageEnabled(true);
+        settings.setUseWideViewPort(true);
+        settings.setLoadWithOverviewMode(true);
+        settings.setSupportMultipleWindows(false);
+        webView.setVerticalScrollBarEnabled(true);
+        webView.setHorizontalScrollBarEnabled(false);
+        webView.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+
+        // AND-003: Origin-locked native PDF receipt bridge (save to private cache + FileProvider view/share)
+        webView.addJavascriptInterface(new GymOrbitNativeBridge(webView), "GymOrbitNative");
+
+        // AND-005 & AND-006: Route WhatsApp (wa.me), UPI, tel, mailto, and external links outside WebView
+        webView.setWebViewClient(new BridgeWebViewClient(bridge) {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if (handleExternalUri(uri)) {
+                    return true;
+                }
+                return super.shouldOverrideUrlLoading(view, request);
+            }
+        });
+
+        // AND-003: Fallback download listener for any non-blob PDF download link
+        webView.setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {
+            if (url == null) return;
+            if (url.startsWith("http://") || url.startsWith("https://")) {
+                openExternalUri(Uri.parse(url));
+            }
+        });
+
+        // AND-004: Hardware & gesture back button handling (dialog -> drawer -> history -> double-back exit)
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                String js = "(function(){"
+                        + "var d=document.querySelector('dialog[open]');"
+                        + "if(d){var c=d.querySelector('button[aria-label=\"Close\"]');if(c){c.click();}else{d.close();}return 'closed-dialog';}"
+                        + "var a=document.querySelector('aside.open');"
+                        + "if(a){var m=document.querySelector('button.mobile');if(m){m.click();}else{a.classList.remove('open');}return 'closed-drawer';}"
+                        + "return 'none';})()";
+                webView.evaluateJavascript(js, value -> {
+                    if (value != null && (value.contains("closed-dialog") || value.contains("closed-drawer"))) {
+                        return;
+                    }
+                    if (webView.canGoBack()) {
+                        webView.goBack();
+                        return;
+                    }
+                    long now = System.currentTimeMillis();
+                    if (now - lastBackPressMs < 2000L) {
+                        finish();
+                    } else {
+                        lastBackPressMs = now;
+                        Toast.makeText(MainActivity.this, "Press back again to exit", Toast.LENGTH_SHORT).show();
+                    }
+                });
+            }
+        });
+    }
+
+    private boolean isTrustedPage(WebView webView) {
+        String current = webView.getUrl();
+        if (current == null) return false;
+        Uri uri = Uri.parse(current);
+        return "https".equalsIgnoreCase(uri.getScheme()) && TRUSTED_HOST.equalsIgnoreCase(uri.getHost());
+    }
+
+    private boolean handleExternalUri(Uri uri) {
+        if (uri == null) return false;
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
+        String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase();
+
+        // Keep authoritative GymOrbit host and Supabase auth inside WebView
+        if ("https".equals(scheme) && (TRUSTED_HOST.equals(host) || host.endsWith(".supabase.co"))) {
+            return false;
+        }
+        // Real WhatsApp links (wa.me / api.whatsapp.com / whatsapp://) -> native WhatsApp app with browser fallback
+        if ("whatsapp".equals(scheme)
+                || ("https".equals(scheme) && ("wa.me".equals(host) || "api.whatsapp.com".equals(host)))) {
+            openWhatsApp(uri);
+            return true;
+        }
+        // UPI, phone, email, and external HTTPS links -> native handler / system browser
+        if ("upi".equals(scheme) || "tel".equals(scheme) || "mailto".equals(scheme) || "sms".equals(scheme)) {
+            openExternalUri(uri);
+            return true;
+        }
+        if ("http".equals(scheme) || "https".equals(scheme)) {
+            openExternalUri(uri);
+            return true;
+        }
+        return false;
+    }
+
+    private void openWhatsApp(Uri uri) {
+        Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "WhatsApp is not installed on this device.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void openExternalUri(Uri uri) {
+        Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "No app available to open this link.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private final class GymOrbitNativeBridge {
+        private final WebView webView;
+
+        GymOrbitNativeBridge(WebView webView) {
+            this.webView = webView;
+        }
+
+        @JavascriptInterface
+        public boolean saveAndOpenPdf(String base64Data, String rawFileName) {
+            final String[] urlHolder = new String[1];
+            final Object lock = new Object();
+            synchronized (lock) {
+                runOnUiThread(() -> {
+                    synchronized (lock) {
+                        urlHolder[0] = webView.getUrl();
+                        lock.notifyAll();
+                    }
+                });
+                try {
+                    lock.wait(1000L);
+                } catch (InterruptedException ignored) {
+                    return false;
+                }
+            }
+            if (urlHolder[0] == null) return false;
+            Uri origin = Uri.parse(urlHolder[0]);
+            if (!"https".equalsIgnoreCase(origin.getScheme()) || !TRUSTED_HOST.equalsIgnoreCase(origin.getHost())) {
+                return false;
+            }
+            if (base64Data == null || base64Data.isEmpty()) {
+                return false;
+            }
+            byte[] pdfBytes;
+            try {
+                pdfBytes = Base64.decode(base64Data, Base64.DEFAULT);
+            } catch (IllegalArgumentException e) {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "Invalid receipt data.", Toast.LENGTH_SHORT).show());
+                return false;
+            }
+            if (pdfBytes.length == 0 || pdfBytes.length > MAX_PDF_BYTES) {
+                return false;
+            }
+
+            String safeName = SAFE_NAME.matcher(rawFileName == null ? "receipt.pdf" : rawFileName).replaceAll("_");
+            if (!safeName.toLowerCase().endsWith(".pdf")) {
+                safeName = safeName + ".pdf";
+            }
+
+            File dir = new File(getCacheDir(), "receipts");
+            if (!dir.exists() && !dir.mkdirs()) {
+                return false;
+            }
+            File outFile = new File(dir, safeName);
+            try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                fos.write(pdfBytes);
+                fos.flush();
+            } catch (IOException e) {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "Could not save PDF receipt.", Toast.LENGTH_SHORT).show());
+                return false;
+            }
+
+            Uri contentUri = FileProvider.getUriForFile(
+                    MainActivity.this,
+                    getPackageName() + ".fileprovider",
+                    outFile
+            );
+            runOnUiThread(() -> {
+                Intent viewIntent = new Intent(Intent.ACTION_VIEW);
+                viewIntent.setDataAndType(contentUri, "application/pdf");
+                viewIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                try {
+                    startActivity(Intent.createChooser(viewIntent, "Open receipt PDF"));
+                } catch (ActivityNotFoundException e) {
+                    Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                    shareIntent.setType("application/pdf");
+                    shareIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
+                    shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(shareIntent, "Share receipt PDF"));
+                }
+            });
+            return true;
+        }
+    }
+}

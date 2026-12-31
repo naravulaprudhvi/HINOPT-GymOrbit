@@ -13,7 +13,6 @@ const config: CapacitorConfig = {
     allowNavigation: [
       'hinopt-gymorbit.vercel.app',
       '*.supabase.co',
-      'wa.me',
     ],
   },
   android: {

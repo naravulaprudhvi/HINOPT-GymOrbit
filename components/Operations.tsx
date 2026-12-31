@@ -51,7 +51,18 @@ export function Operations(c:Context){
  const close=()=>{show('');pick(null);setPlan(null);setAttachment(null)};async function save(action:string,v:Record<string,unknown>,g=gym.id){await act(g,action,v);close();c.refresh()}
  const field=(name:string,label:string,value?:string,optional=false,type='text'):Field=>({name,label,value,optional,type})
  const origin=typeof location==='undefined'?'':location.origin,entrance=origin+'/?gym='+gym.id+'&view=attendance&entrance='+gym.id,upi=gym.upi_id?'upi://pay?'+new URLSearchParams({pa:gym.upi_id,pn:gym.name,cu:'INR'}):''
- async function receipt(id:string){const r=await api('/api/receipt/'+id);const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download='receipt-'+id+'.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+ async function receipt(id:string){
+  const r=await api('/api/receipt/'+id);
+  const blob=await r.blob();
+  const fileName='receipt-'+id+'.pdf';
+  const nativeBridge=(window as unknown as {GymOrbitNative?:{saveAndOpenPdf?:(b64:string,name:string)=>boolean}}).GymOrbitNative;
+  if(nativeBridge?.saveAndOpenPdf){
+   const b64=await new Promise<string>((resolve,reject)=>{const fr=new FileReader();fr.onload=()=>resolve(String(fr.result||'').split(',')[1]||'');fr.onerror=()=>reject(new Error('Could not read PDF receipt.'));fr.readAsDataURL(blob)});
+   if(!nativeBridge.saveAndOpenPdf(b64,fileName))throw Error('Could not open PDF receipt on this device.');
+   return
+  }
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fileName;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+ }
  async function scan(value:string){if(self){const url=new URL(value);if(url.origin!==origin||url.searchParams.get('entrance')!==gym.id)throw Error('Scan this gym’s entrance QR.');await save('checkin',{member:me?.id,entrance:gym.id})}else{const [prefix,g,m]=value.split('/');if(prefix!=='gymorbit'||g!==gym.id)throw Error('Scan a member card from this gym.');await save('checkin',{member:m})}}
  async function enable(v:Record<string,string>){if(v.enabled==='true'){if(!('PushManager' in window)||!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY)throw Error('Push unavailable on this device or installation.');if(await Notification.requestPermission()!=='granted')throw Error('Notification permission is required.');const reg=await navigator.serviceWorker.ready;const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY});await act(gym.id,'push',{member:me.id,subscription:sub.toJSON()})}await save('preferences',{member:me.id,...v})}
  const openRequest=()=>{setKey(crypto.randomUUID());show('request')}
