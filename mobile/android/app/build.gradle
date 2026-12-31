@@ -1,5 +1,12 @@
 apply plugin: 'com.android.application'
 
+def keystorePath = System.getenv("GYMORBIT_KEYSTORE_PATH")
+def keystorePassword = System.getenv("GYMORBIT_KEYSTORE_PASSWORD")
+def keyAliasName = System.getenv("GYMORBIT_KEY_ALIAS")
+def keyPasswordVal = System.getenv("GYMORBIT_KEY_PASSWORD")
+def hasPersistentSigning = keystorePath && new File(keystorePath).exists() && keystorePassword && keyAliasName && keyPasswordVal
+def envVersionCode = System.getenv("GYMORBIT_VERSION_CODE")
+
 android {
     namespace "com.hinopt.gymorbit"
     compileSdk rootProject.ext.compileSdkVersion
@@ -7,8 +14,8 @@ android {
         applicationId "com.hinopt.gymorbit"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "1.1.0"
+        versionCode envVersionCode ? envVersionCode.toInteger() : 3
+        versionName "1.1.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,10 +23,28 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (hasPersistentSigning) {
+            persistent {
+                storeFile file(keystorePath)
+                storePassword keystorePassword
+                keyAlias keyAliasName
+                keyPassword keyPasswordVal
+            }
+        }
+    }
     buildTypes {
+        debug {
+            if (hasPersistentSigning) {
+                signingConfig signingConfigs.persistent
+            }
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (hasPersistentSigning) {
+                signingConfig signingConfigs.persistent
+            }
         }
     }
 }
