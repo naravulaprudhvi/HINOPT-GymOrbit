@@ -4,6 +4,7 @@ import Image from 'next/image'
 import {Download,Plus,QrCode} from 'lucide-react'
 import {act,api,browser} from '@/lib/browser'
 import {money} from '@/lib/domain'
+import {isOneSignalWebConfigured,setOneSignalWebOptIn} from '@/lib/onesignal-web'
 import type {Context,Field,Member,Plan,Gym} from '@/lib/model'
 import {Empty,Fields,Modal,Pill,Qr,Scanner,Skeleton} from './Common'
 import {Upload} from './Directory'
@@ -78,6 +79,11 @@ export function Operations(c:Context){
    }
    await save('preferences',{member:me.id,...v});
    return
+  }
+  if(isOneSignalWebConfigured()){
+   const os=await setOneSignalWebOptIn(v.enabled==='true');
+   if(os.error)throw Error(os.error);
+   if(os.handled){await save('preferences',{member:me.id,...v});return}
   }
   if(v.enabled==='true'){
    if(!('PushManager' in window)||!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY)throw Error('Push unavailable on this device or installation.');

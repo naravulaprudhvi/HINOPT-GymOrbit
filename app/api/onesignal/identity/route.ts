@@ -1,5 +1,10 @@
 import { caller, fail } from '@/lib/server'
-import { computeOneSignalIdentityHash, isOneSignalConfigured, oneSignalAppId } from '@/lib/onesignal'
+import {
+  computeOneSignalIdentityHash,
+  computeOneSignalIdentityJwt,
+  isOneSignalConfigured,
+  oneSignalAppId,
+} from '@/lib/onesignal'
 
 export async function GET(req: Request) {
   const who = await caller(req)
@@ -10,13 +15,16 @@ export async function GET(req: Request) {
       { headers: { 'Cache-Control': 'private, no-store, max-age=0' } },
     )
   }
+  const jwtToken = computeOneSignalIdentityJwt(who.user.id)
   const identityHash = computeOneSignalIdentityHash(who.user.id)
   return Response.json(
     {
       configured: true,
       appId: oneSignalAppId(),
       externalId: who.user.id,
+      jwtToken,
       identityHash,
+      verificationMode: jwtToken ? 'jwt' : 'hmac',
     },
     { headers: { 'Cache-Control': 'private, no-store, max-age=0' } },
   )

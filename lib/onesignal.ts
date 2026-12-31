@@ -26,13 +26,39 @@ export function oneSignalAppId(): string {
 }
 
 /**
- * Computes OneSignal Identity Verification HMAC-SHA256 hash on the server.
+ * Computes OneSignal Identity Verification HMAC-SHA256 hash on the server (legacy mode).
  * Prevents clients from impersonating another Supabase user ID.
  */
 export function computeOneSignalIdentityHash(userId: string): string | null {
   const restKey = (process.env.ONESIGNAL_REST_API_KEY || '').trim()
   if (!restKey || !userId) return null
   return createHmac('sha256', restKey).update(userId).digest('hex')
+}
+
+function base64Url(input: Buffer | string): string {
+  return Buffer.from(input).toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
+}
+
+/**
+ * Signs a short-lived HS256 JWT for OneSignal v16 Identity Verification
+ * (`OneSignal.login(externalId, jwtToken)`) when ONESIGNAL_IDENTITY_JWT_SECRET is set.
+ */
+export function computeOneSignalIdentityJwt(userId: string, ttlSeconds = 300): string | null {
+  const secret = (process.env.ONESIGNAL_IDENTITY_JWT_SECRET || '').trim()
+  const appId = oneSignalAppId()
+  if (!secret || !userId) return null
+  const now = Math.floor(Date.now() / 1000)
+  const header = base64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))
+  const payload = base64Url(
+    JSON.stringify({
+      iss: appId || 'hinopt-gymorbit',
+      sub: userId,
+      iat: now,
+      exp: now + Math.max(60, Math.min(ttlSeconds, 3600)),
+    }),
+  )
+  const sig = base64Url(createHmac('sha256', secret).update(`${header}.${payload}`).digest())
+  return `${header}.${payload}.${sig}`
 }
 
 export async function sendOneSignalNotification(input: OneSignalSendInput): Promise<OneSignalSendResult> {

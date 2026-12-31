@@ -1,16 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import { createHmac } from 'node:crypto'
 import { normalizeEmail, validateEmail, validateStrongPassword } from '../lib/email'
-import { computeOneSignalIdentityHash, sendOneSignalNotification } from '../lib/onesignal'
+import {
+  computeOneSignalIdentityHash,
+  computeOneSignalIdentityJwt,
+  sendOneSignalNotification,
+} from '../lib/onesignal'
 
 describe('email validation & typo suggestions', () => {
   it('normalizes whitespace and casing safely', () => {
     expect(normalizeEmail('  Owner@Example.COM  ')).toBe('owner@example.com')
   })
 
-  it('accepts valid emails across standard and custom domains', () => {
+  it('accepts valid emails across standard, custom, and isolated demo domains', () => {
     expect(validateEmail('member@orbitgym.in').valid).toBe(true)
     expect(validateEmail('user+tag@sub.domain.co.uk').valid).toBe(true)
+    expect(validateEmail('real.person@gmail.com').valid).toBe(true)
+    expect(validateEmail('OWNER@STUDIO.IO').normalized).toBe('owner@studio.io')
+    expect(validateEmail('owner1@example.test').valid).toBe(true)
   })
 
   it('rejects malformed or blank emails', () => {
@@ -47,6 +54,34 @@ describe('OneSignal server helpers', () => {
     } finally {
       if (prev === undefined) delete process.env.ONESIGNAL_REST_API_KEY
       else process.env.ONESIGNAL_REST_API_KEY = prev
+    }
+  })
+
+  it('signs a short-lived HS256 JWT when ONESIGNAL_IDENTITY_JWT_SECRET is set', () => {
+    const prevSecret = process.env.ONESIGNAL_IDENTITY_JWT_SECRET
+    const prevApp = process.env.ONESIGNAL_APP_ID
+    process.env.ONESIGNAL_IDENTITY_JWT_SECRET = 'jwt-test-secret'
+    process.env.ONESIGNAL_APP_ID = 'app-test-id'
+    try {
+      const uid = '11111111-2222-4333-8444-555555555555'
+      const jwt = computeOneSignalIdentityJwt(uid, 300)
+      expect(jwt).toBeTruthy()
+      const parts = jwt!.split('.')
+      expect(parts).toHaveLength(3)
+      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as {
+        iss: string
+        sub: string
+        iat: number
+        exp: number
+      }
+      expect(payload.iss).toBe('app-test-id')
+      expect(payload.sub).toBe(uid)
+      expect(payload.exp - payload.iat).toBe(300)
+    } finally {
+      if (prevSecret === undefined) delete process.env.ONESIGNAL_IDENTITY_JWT_SECRET
+      else process.env.ONESIGNAL_IDENTITY_JWT_SECRET = prevSecret
+      if (prevApp === undefined) delete process.env.ONESIGNAL_APP_ID
+      else process.env.ONESIGNAL_APP_ID = prevApp
     }
   })
 

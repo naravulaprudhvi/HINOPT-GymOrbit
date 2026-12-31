@@ -1,3 +1,3 @@
 import {defineConfig,globalIgnores} from 'eslint/config'
 import next from 'eslint-config-next/core-web-vitals'
-export default defineConfig([...next,globalIgnores(['.next/**','.open-next/**','.wrangler/**','.local/**','next-env.d.ts','test-results/**'])])
+export default defineConfig([...next,globalIgnores(['.next/**','.open-next/**','.wrangler/**','.local/**','next-env.d.ts','test-results/**','mobile/**'])])

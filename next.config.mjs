@@ -19,6 +19,13 @@ const config = {
           { key: 'Pragma', value: 'no-cache' },
           { key: 'Vary', value: 'Authorization, Cookie' },
         ]
+      },
+      {
+        source: '/OneSignalSDKWorker.js',
+        headers: [
+          { key: 'Service-Worker-Allowed', value: '/onesignal/' },
+          { key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' },
+        ]
       }
     ]
   }
