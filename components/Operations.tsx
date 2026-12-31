@@ -64,7 +64,30 @@ export function Operations(c:Context){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fileName;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
  }
  async function scan(value:string){if(self){const url=new URL(value);if(url.origin!==origin||url.searchParams.get('entrance')!==gym.id)throw Error('Scan this gym’s entrance QR.');await save('checkin',{member:me?.id,entrance:gym.id})}else{const [prefix,g,m]=value.split('/');if(prefix!=='gymorbit'||g!==gym.id)throw Error('Scan a member card from this gym.');await save('checkin',{member:m})}}
- async function enable(v:Record<string,string>){if(v.enabled==='true'){if(!('PushManager' in window)||!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY)throw Error('Push unavailable on this device or installation.');if(await Notification.requestPermission()!=='granted')throw Error('Notification permission is required.');const reg=await navigator.serviceWorker.ready;const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY});await act(gym.id,'push',{member:me.id,subscription:sub.toJSON()})}await save('preferences',{member:me.id,...v})}
+ async function enable(v:Record<string,string>){
+  const nativeBridge=(window as unknown as {GymOrbitNative?:{canScheduleNativeReminder?:()=>boolean;scheduleDailyReminder?:(h:number,m:number,body:string)=>boolean;cancelDailyReminder?:()=>boolean;requestNotificationPermission?:()=>boolean}}).GymOrbitNative;
+  if(nativeBridge?.canScheduleNativeReminder?.()){
+   if(v.enabled==='true'){
+    const [hh,mm]=(v.time||'07:00').split(':').map(n=>Number.parseInt(n,10));
+    const hour=Number.isFinite(hh)&&hh>=0&&hh<=23?hh:7;
+    const minute=Number.isFinite(mm)&&mm>=0&&mm<=59?mm:0;
+    nativeBridge.requestNotificationPermission?.();
+    nativeBridge.scheduleDailyReminder?.(hour,minute,`Time for your workout at ${gym.name}. Open GymOrbit to check in.`);
+   }else{
+    nativeBridge.cancelDailyReminder?.();
+   }
+   await save('preferences',{member:me.id,...v});
+   return
+  }
+  if(v.enabled==='true'){
+   if(!('PushManager' in window)||!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY)throw Error('Push unavailable on this device or installation.');
+   if(await Notification.requestPermission()!=='granted')throw Error('Notification permission is required.');
+   const reg=await navigator.serviceWorker.ready;
+   const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY});
+   await act(gym.id,'push',{member:me.id,subscription:sub.toJSON()});
+  }
+  await save('preferences',{member:me.id,...v})
+ }
  const openRequest=()=>{setKey(crypto.randomUUID());show('request')}
  return <><div className="eyebrow">{gym.name}</div><div className="titlebar"><h1>{titles[view]}</h1><div className="actions">{view==='plans'&&owner&&<button className="primary" onClick={()=>show('plan')}><Plus size={16}/>Create plan</button>}{view==='payments'&&<button className="primary" onClick={openRequest}>{self?'Renew membership':'Record payment'}</button>}{view==='attendance'&&role!=='trainer'&&<><button onClick={()=>show('scan')}><QrCode size={16}/>Scan QR</button>{staff&&<><button onClick={()=>show('print')}>Entrance QR</button><button className="primary" onClick={()=>show('checkin')}>Check in</button></>}</>}{view==='training'&&!self&&<button className="primary" onClick={()=>show('schedule')}>Edit weekly schedule</button>}</div></div>
  {error&&<p role="alert">{error}</p>}{busy?<Skeleton rows={5} label="Loading records…"/>:<>

@@ -1,9 +1,16 @@
 package com.hinopt.gymorbit;
 
+import android.Manifest;
+import android.app.AlarmManager;
+import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Base64;
 import android.view.View;
@@ -14,6 +21,8 @@ import android.webkit.WebView;
 import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -28,9 +37,17 @@ import com.getcapacitor.BridgeWebViewClient;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.util.Calendar;
 import java.util.regex.Pattern;
 
 public class MainActivity extends BridgeActivity {
+    public static final String PREFS_NAME = "gymorbit_native_prefs";
+    public static final String KEY_REMINDER_ENABLED = "reminder_enabled";
+    public static final String KEY_REMINDER_HOUR = "reminder_hour";
+    public static final String KEY_REMINDER_MINUTE = "reminder_minute";
+    public static final String KEY_REMINDER_BODY = "reminder_body";
+    private static final int REQ_POST_NOTIFICATIONS = 2001;
+    private static final int REMINDER_REQUEST_CODE = 1001;
     private static final String TRUSTED_HOST = "hinopt-gymorbit.vercel.app";
     private static final int MAX_PDF_BYTES = 10 * 1024 * 1024;
     private static final Pattern SAFE_NAME = Pattern.compile("[^a-zA-Z0-9._-]");
@@ -197,7 +214,82 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
-        public boolean saveAndOpenPdf(String base64Data, String rawFileName) {
+        public boolean canScheduleNativeReminder() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean hasRemotePushConfig() {
+            return false;
+        }
+
+        @JavascriptInterface
+        public boolean requestNotificationPermission() {
+            if (!isTrustedCaller()) return false;
+            ReminderReceiver.ensureChannel(MainActivity.this);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                int granted = ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.POST_NOTIFICATIONS);
+                if (granted != PackageManager.PERMISSION_GRANTED) {
+                    runOnUiThread(() -> ActivityCompat.requestPermissions(
+                            MainActivity.this,
+                            new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                            REQ_POST_NOTIFICATIONS
+                    ));
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean scheduleDailyReminder(int hour, int minute, String body) {
+            if (!isTrustedCaller()) return false;
+            if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return false;
+            String safeBody = (body == null || body.trim().isEmpty())
+                    ? "Time for your gym session. Open GymOrbit to check in."
+                    : body.trim().substring(0, Math.min(body.trim().length(), 200));
+
+            ReminderReceiver.ensureChannel(MainActivity.this);
+            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            prefs.edit()
+                    .putBoolean(KEY_REMINDER_ENABLED, true)
+                    .putInt(KEY_REMINDER_HOUR, hour)
+                    .putInt(KEY_REMINDER_MINUTE, minute)
+                    .putString(KEY_REMINDER_BODY, safeBody)
+                    .apply();
+
+            scheduleDailyAlarm(MainActivity.this, hour, minute, safeBody);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    && ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> ActivityCompat.requestPermissions(
+                        MainActivity.this,
+                        new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                        REQ_POST_NOTIFICATIONS
+                ));
+            }
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean cancelDailyReminder() {
+            if (!isTrustedCaller()) return false;
+            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            prefs.edit().putBoolean(KEY_REMINDER_ENABLED, false).apply();
+            AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+            if (am != null) {
+                Intent intent = new Intent(MainActivity.this, ReminderReceiver.class);
+                PendingIntent pi = PendingIntent.getBroadcast(
+                        MainActivity.this,
+                        REMINDER_REQUEST_CODE,
+                        intent,
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                );
+                am.cancel(pi);
+            }
+            return true;
+        }
+
+        private boolean isTrustedCaller() {
             final String[] urlHolder = new String[1];
             final Object lock = new Object();
             synchronized (lock) {
@@ -215,7 +307,12 @@ public class MainActivity extends BridgeActivity {
             }
             if (urlHolder[0] == null) return false;
             Uri origin = Uri.parse(urlHolder[0]);
-            if (!"https".equalsIgnoreCase(origin.getScheme()) || !TRUSTED_HOST.equalsIgnoreCase(origin.getHost())) {
+            return "https".equalsIgnoreCase(origin.getScheme()) && TRUSTED_HOST.equalsIgnoreCase(origin.getHost());
+        }
+
+        @JavascriptInterface
+        public boolean saveAndOpenPdf(String base64Data, String rawFileName) {
+            if (!isTrustedCaller()) {
                 return false;
             }
             if (base64Data == null || base64Data.isEmpty()) {
@@ -271,5 +368,29 @@ public class MainActivity extends BridgeActivity {
             });
             return true;
         }
+    }
+
+    public static void scheduleDailyAlarm(Context context, int hour, int minute, String body) {
+        ReminderReceiver.ensureChannel(context);
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        Intent intent = new Intent(context, ReminderReceiver.class);
+        intent.putExtra(ReminderReceiver.EXTRA_TITLE, "Hinopt GymOrbit");
+        intent.putExtra(ReminderReceiver.EXTRA_BODY, body);
+        PendingIntent pi = PendingIntent.getBroadcast(
+                context,
+                REMINDER_REQUEST_CODE,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+        Calendar cal = Calendar.getInstance();
+        cal.set(Calendar.HOUR_OF_DAY, hour);
+        cal.set(Calendar.MINUTE, minute);
+        cal.set(Calendar.SECOND, 0);
+        cal.set(Calendar.MILLISECOND, 0);
+        if (cal.getTimeInMillis() <= System.currentTimeMillis()) {
+            cal.add(Calendar.DAY_OF_YEAR, 1);
+        }
+        am.setInexactRepeating(AlarmManager.RTC_WAKEUP, cal.getTimeInMillis(), AlarmManager.INTERVAL_DAY, pi);
     }
 }
