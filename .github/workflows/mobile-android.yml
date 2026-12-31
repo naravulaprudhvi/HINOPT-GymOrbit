@@ -45,6 +45,9 @@ jobs:
             echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set; falling back to ephemeral debug keystore."
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Install root shared dependencies (Tailwind & shared modules)
+        working-directory: .
+        run: npm ci
       - name: Install Capacitor & Vite dependencies
         run: npm ci
       - name: Build shared React + Vite mobile bundle
