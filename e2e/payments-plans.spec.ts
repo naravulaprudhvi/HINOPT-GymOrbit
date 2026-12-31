@@ -64,18 +64,18 @@ test('owner searches payments by UPI ref, escapes wildcards, corrects payment, a
 
   // Search by UPI reference (server-side search_payments RPC)
   await page.getByLabel('Search payments').fill(upiRef)
-  const row=page.locator('.record').filter({hasText:name})
+  const row=page.locator('.desktop-table tbody tr').filter({hasText:name})
   await expect(row).toBeVisible()
-  await expect(row).toContainText(upiRef)
+  await expect(row.locator('.txn-copy')).toHaveAttribute('title',new RegExp(upiRef))
 
   // Confirm payment
-  await row.getByRole('button',{name:'Review payment'}).click()
+  await row.getByRole('button',{name:'Review'}).click()
   await page.getByLabel('Payment verification').selectOption('true')
   await page.getByRole('button',{name:'Confirm verified payment'}).click()
   await expect(row).toContainText('confirmed')
 
   // Correct payment with mandatory reason
-  await row.getByRole('button',{name:'Correct payment'}).click()
+  await row.getByRole('button',{name:'Correct'}).click()
   await page.getByLabel('Correct verified amount').fill('1999')
   await page.getByLabel('Correction reason').fill('Verified bank settlement adjustment')
   await page.getByLabel('Verification').selectOption('true')
@@ -90,7 +90,7 @@ test('owner searches payments by UPI ref, escapes wildcards, corrects payment, a
   // Printable receipt dialog check
   await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Payments & Receipts',exact:true}).click()
   await page.getByRole('tab',{name:/^Receipts/}).click()
-  const receiptRow=page.locator('.record').filter({hasText:name}).first()
+  const receiptRow=page.locator('.desktop-table tbody tr').filter({hasText:name}).first()
   await expect(receiptRow).toContainText('1,999.00')
   await receiptRow.getByRole('button',{name:'Print'}).click()
   await expect(page.getByRole('dialog')).toContainText('DEMO RECEIPT')

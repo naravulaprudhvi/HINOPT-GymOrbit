@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CalendarCheck, Download, LogIn, LogOut, QrCode, Search, ShieldAlert } from 'lucide-react'
 import { act, browser } from '@/lib/browser'
 import { csvCell } from '@/lib/domain'
-import { formatDate, formatDateTime, formatDuration, formatTime, isDateWithinTerm, todayIso } from '@/lib/date'
+import { formatDate, formatDateTime, formatDuration, formatTime, isDateWithinTerm, sessionMinutes, todayIso } from '@/lib/date'
 import type { Context, Member } from '@/lib/model'
 import { Empty, Fields, Modal, Pill, Qr, Scanner, Skeleton } from './Common'
 
@@ -155,7 +155,18 @@ export function AttendanceDesk(c: Context) {
     })
     const visits = cells.filter(x => x.state === 'present').length
     const absences = cells.filter(x => x.state === 'absent').length
-    return { visits, absences, cells, monthLabel, leading }
+    const validDurs = mine.map(r => sessionMinutes(r.check_in_at, r.check_out_at)).filter((m): m is number => m !== null && m >= 0)
+    const avgDuration = validDurs.length ? Math.round(validDurs.reduce((a, b) => a + b, 0) / validDurs.length) : 0
+    // Attendance streak counting backward from today (or yesterday if not yet checked in today)
+    const presentDates = new Set(rows.filter(r => (member ? r.category === 'member' : r.user_id === myId) && isPresentStatus(r.status)).map(r => r.attendance_date))
+    let streak = 0
+    const cursor = new Date(todayLocal + 'T12:00:00Z')
+    if (!presentDates.has(todayLocal)) cursor.setUTCDate(cursor.getUTCDate() - 1)
+    while (presentDates.has(cursor.toISOString().slice(0, 10))) {
+      streak++
+      cursor.setUTCDate(cursor.getUTCDate() - 1)
+    }
+    return { visits, absences, avgDuration, streak, cells, monthLabel, leading }
   }, [rows, member, myId, todayLocal, me?.start_date, me?.end_date])
 
   const origin = typeof location === 'undefined' ? '' : location.origin
@@ -219,7 +230,7 @@ export function AttendanceDesk(c: Context) {
       <div className="split">
         <div>
           <h2>{member ? `This month’s attendance · ${monthStats.monthLabel}` : 'My attendance'}</h2>
-          <small>{busy ? 'Loading attendance…' : member ? `${monthStats.visits} Present · ${monthStats.absences} Absent · Today: ${myToday ? (myToday.check_out_at ? `Present (Checked out · ${formatDuration(myToday.check_in_at, myToday.check_out_at)})` : `Present (Checked in at ${formatTime(myToday.check_in_at, tz)})`) : 'Not checked in yet'}` : `${monthStats.visits} visit(s) this month · Today: ${myToday ? (myToday.check_out_at ? `Checked out (${formatDuration(myToday.check_in_at, myToday.check_out_at)})` : `Checked in at ${formatTime(myToday.check_in_at, tz)}`) : 'Not checked in'}`}</small>
+          <small>{busy ? 'Loading attendance…' : member ? `${monthStats.visits} Present · ${monthStats.absences} Absent · Streak: ${monthStats.streak}d${monthStats.avgDuration ? ' · Avg: ' + monthStats.avgDuration + 'm' : ''} · Today: ${myToday ? (myToday.check_out_at ? `Present (Checked out · ${formatDuration(myToday.check_in_at, myToday.check_out_at)})` : `Present (Checked in at ${formatTime(myToday.check_in_at, tz)})`) : 'Not checked in yet'}` : `${monthStats.visits} visit(s) this month · Streak: ${monthStats.streak}d · Today: ${myToday ? (myToday.check_out_at ? `Checked out (${formatDuration(myToday.check_in_at, myToday.check_out_at)})` : `Checked in at ${formatTime(myToday.check_in_at, tz)}`) : 'Not checked in'}`}</small>
         </div>
         {member && !busy && !gym.staff_checkin_only && !myToday && me && <button onClick={() => run(async () => { await act(gym.id, 'att_checkin', { category: 'member', member: me.id, entrance: gym.id }); await load() }, 'Checked in')}>Quick check-in</button>}
       </div>
@@ -269,21 +280,52 @@ export function AttendanceDesk(c: Context) {
         {corrections.map(cr => <div className="record" key={cr.id}><div><b>{cr.reason}</b><small>{cr.original.status || '—'} → {cr.revised.status || '—'} · {formatDateTime(cr.created_at, tz)}</small></div></div>)}
         {!corrections.length && <Empty>No attendance corrections recorded.</Empty>}
       </> : <>
-        {filtered.map(r => {
-          const isMem = r.category === 'member'
-          const displayStatus = isMem ? memberDisplayStatus(r.status) : r.status
-          const dur = formatDuration(r.check_in_at, r.check_out_at)
-          const stateText = r.check_out_at ? `Checked out${dur ? ' (' + dur + ')' : ''}` : isPresentStatus(r.status) ? 'Checked in' : ''
-          return <div className="record" key={r.id}>
-            <div>
-              <b>{labelFor(r)}</b> <Pill value={displayStatus} />
-              <small>{formatDate(r.attendance_date, tz)} · In: {formatTime(r.check_in_at, tz)}{r.check_out_at ? ' · Out: ' + formatTime(r.check_out_at, tz) : ''}{stateText ? ' · ' + stateText : ''} · {r.check_in_method}{r.correction_reason ? ' · ' + r.correction_reason : ''}</small>
+        {filtered.length > 0 ? <>
+          <div className="scroll desktop-table"><table><thead><tr><th>Name</th><th>Date</th><th>In</th><th>Out</th><th>Duration</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+          {filtered.map(r => {
+            const isMem = r.category === 'member'
+            const displayStatus = isMem ? memberDisplayStatus(r.status) : r.status
+            const mins = sessionMinutes(r.check_in_at, r.check_out_at)
+            const isInvalidTs = mins !== null && mins < 0
+            const isMissingOut = !r.check_out_at && isPresentStatus(r.status) && r.attendance_date < todayLocal
+            const dur = formatDuration(r.check_in_at, r.check_out_at)
+            return <tr key={r.id}>
+              <td><b>{labelFor(r)}</b><small>{r.check_in_method}{r.correction_reason ? ' · ' + r.correction_reason : ''}</small></td>
+              <td>{formatDate(r.attendance_date, tz)}</td>
+              <td>{formatTime(r.check_in_at, tz)}</td>
+              <td>{r.check_out_at ? formatTime(r.check_out_at, tz) : '—'}</td>
+              <td>{isInvalidTs ? <span className="pill invalid">Invalid</span> : isMissingOut ? <span className="pill missing_checkout">Missing out</span> : dur || '—'}</td>
+              <td><Pill value={displayStatus} /></td>
+              <td><div className="actions">{(owner || (staff && r.category === 'member')) && !r.check_out_at && isPresentStatus(r.status) && <button onClick={() => run(async () => { await act(gym.id, 'att_checkout', { id: r.id }); await load() }, 'Checked out')}>Check out</button>}{owner && <button className="subtle" onClick={() => { setPicked(r); setModal('correct') }}>Correct</button>}</div></td>
+            </tr>
+          })}
+          </tbody></table></div>
+          <div className="member-cards-mobile">
+          {filtered.map(r => {
+            const isMem = r.category === 'member'
+            const displayStatus = isMem ? memberDisplayStatus(r.status) : r.status
+            const mins = sessionMinutes(r.check_in_at, r.check_out_at)
+            const isInvalidTs = mins !== null && mins < 0
+            const isMissingOut = !r.check_out_at && isPresentStatus(r.status) && r.attendance_date < todayLocal
+            const dur = formatDuration(r.check_in_at, r.check_out_at)
+            return <div className="m-card" key={'atm-' + r.id}>
+              <div className="m-card-head"><b>{labelFor(r)}</b><Pill value={displayStatus} /></div>
+              <div className="m-card-meta">
+                <span>{formatDate(r.attendance_date, tz)}</span>
+                <span>In: {formatTime(r.check_in_at, tz)}</span>
+                {r.check_out_at && <span>Out: {formatTime(r.check_out_at, tz)}</span>}
+                {dur && !isInvalidTs && <span>{dur}</span>}
+                {isInvalidTs && <span className="pill invalid">Invalid timestamp</span>}
+                {isMissingOut && <span className="pill missing_checkout">Missing checkout</span>}
+              </div>
+              {((owner || (staff && r.category === 'member')) && !r.check_out_at && isPresentStatus(r.status)) || owner ? <div className="m-card-actions">
+                {(owner || (staff && r.category === 'member')) && !r.check_out_at && isPresentStatus(r.status) && <button onClick={() => run(async () => { await act(gym.id, 'att_checkout', { id: r.id }); await load() }, 'Checked out')}>Check out</button>}
+                {owner && <button className="subtle" onClick={() => { setPicked(r); setModal('correct') }}>Correct</button>}
+              </div> : null}
             </div>
-            {(owner || (staff && r.category === 'member')) && !r.check_out_at && isPresentStatus(r.status) && <button onClick={() => run(async () => { await act(gym.id, 'att_checkout', { id: r.id }); await load() }, 'Checked out')}>Check out</button>}
-            {owner && <button onClick={() => { setPicked(r); setModal('correct') }}>Correct</button>}
+          })}
           </div>
-        })}
-        {!filtered.length && <Empty>No attendance records match this view.</Empty>}
+        </> : <Empty>No attendance records match this view.</Empty>}
       </>}
     </article>
 

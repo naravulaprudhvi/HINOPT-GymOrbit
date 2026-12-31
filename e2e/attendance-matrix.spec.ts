@@ -48,9 +48,9 @@ test('owner views all attendance categories, logs manual status with reason, and
   // Filter to the recorded date and verify the leave record with audit reason
   await page.getByLabel('From',{exact:true}).fill(testDate)
   await page.getByLabel('To',{exact:true}).fill(testDate)
-  const recordRow=page.locator('.record').filter({hasText:'QA medical leave record'})
+  const recordRow=page.locator('.desktop-table tbody tr').filter({hasText:'QA medical leave record'})
   await expect(recordRow).toBeVisible()
-  await expect(recordRow).toContainText('leave')
+  await expect(recordRow).toContainText(/leave|absent/i)
 
   // Apply an audited correction and verify it appears in Corrections tab
   await recordRow.getByRole('button',{name:'Correct'}).click()

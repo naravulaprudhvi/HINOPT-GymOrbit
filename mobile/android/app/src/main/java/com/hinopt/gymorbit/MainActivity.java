@@ -49,6 +49,7 @@ public class MainActivity extends BridgeActivity {
     private static final int REQ_POST_NOTIFICATIONS = 2001;
     private static final int REMINDER_REQUEST_CODE = 1001;
     private static final String TRUSTED_HOST = "hinopt-gymorbit.vercel.app";
+    private static final String BUNDLED_HOST = "localhost";
     private static final int MAX_PDF_BYTES = 10 * 1024 * 1024;
     private static final Pattern SAFE_NAME = Pattern.compile("[^a-zA-Z0-9._-]");
     private long lastBackPressMs = 0L;
@@ -59,7 +60,7 @@ public class MainActivity extends BridgeActivity {
 
         // AND-001: Safe-area, status bar, display cutout, navigation bar & keyboard inset handling
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        int barColor = Color.parseColor("#12332a");
+        int barColor = Color.parseColor("#0F5C47");
         getWindow().setStatusBarColor(barColor);
         getWindow().setNavigationBarColor(barColor);
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
@@ -153,11 +154,16 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-    private boolean isTrustedPage(WebView webView) {
-        String current = webView.getUrl();
+    private boolean isTrustedOrigin(String current) {
         if (current == null) return false;
         Uri uri = Uri.parse(current);
-        return "https".equalsIgnoreCase(uri.getScheme()) && TRUSTED_HOST.equalsIgnoreCase(uri.getHost());
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
+        String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase();
+        return "https".equals(scheme) && (BUNDLED_HOST.equals(host) || TRUSTED_HOST.equals(host));
+    }
+
+    private boolean isTrustedPage(WebView webView) {
+        return isTrustedOrigin(webView.getUrl());
     }
 
     private boolean handleExternalUri(Uri uri) {
@@ -165,8 +171,8 @@ public class MainActivity extends BridgeActivity {
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
         String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase();
 
-        // Keep authoritative GymOrbit host and Supabase auth inside WebView
-        if ("https".equals(scheme) && (TRUSTED_HOST.equals(host) || host.endsWith(".supabase.co"))) {
+        // Keep bundled Capacitor host, authoritative GymOrbit host, and Supabase auth inside WebView
+        if ("https".equals(scheme) && (BUNDLED_HOST.equals(host) || TRUSTED_HOST.equals(host) || host.endsWith(".supabase.co"))) {
             return false;
         }
         // Real WhatsApp links (wa.me / api.whatsapp.com / whatsapp://) -> native WhatsApp app with browser fallback
@@ -306,9 +312,7 @@ public class MainActivity extends BridgeActivity {
                     return false;
                 }
             }
-            if (urlHolder[0] == null) return false;
-            Uri origin = Uri.parse(urlHolder[0]);
-            return "https".equalsIgnoreCase(origin.getScheme()) && TRUSTED_HOST.equalsIgnoreCase(origin.getHost());
+            return isTrustedOrigin(urlHolder[0]);
         }
 
         @JavascriptInterface
