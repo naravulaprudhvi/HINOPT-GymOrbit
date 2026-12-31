@@ -291,12 +291,7 @@ export function WorkoutDesk(c:Context){
       {tab==='plans'&&(owner||trainer)&&<>
         <article>
           <h2>Active member workout plans ({activePlans.length})</h2>
-          {activePlans.map(p=><div className="record" key={p.id}>
-            <div><b>{p.title} · {memberName(p.member_id)}</b><small>{p.goal||'general_fitness'} · {p.experience_level||'beginner'} · {p.weekly_days||3}d/wk · {formatDate(p.start_date,tz)}{p.end_date?' to '+formatDate(p.end_date,tz):''}</small></div>
-            <button onClick={()=>openPlanEditor(p.member_id,p)}>Edit</button>
-            <button onClick={()=>run(async()=>{await act(gym.id,'wk_plan_archive',{id:p.id});await load()},'Workout plan archived')}><Archive size={14}/>Archive</button>
-          </div>)}
-          {!activePlans.length&&<Empty>No active workout plans assigned yet.</Empty>}
+          {activePlans.length>0?<><div className="scroll desktop-table"><table><thead><tr><th>Plan</th><th>Member</th><th>Goal</th><th>Schedule</th><th>Period</th><th className="num-col">Actions</th></tr></thead><tbody>{activePlans.map(p=><tr key={p.id}><td><b>{p.title}</b></td><td>{memberName(p.member_id)}</td><td>{(p.goal||'general_fitness').replace(/_/g,' ')}</td><td>{p.weekly_days||3}d/wk · {p.experience_level||'beginner'}</td><td>{formatDate(p.start_date,tz)}{p.end_date?' – '+formatDate(p.end_date,tz):''}</td><td className="num-col"><div className="actions" style={{justifyContent:'flex-end'}}><button className="subtle" onClick={()=>openPlanEditor(p.member_id,p)}>Edit</button><button className="subtle" onClick={()=>run(async()=>{await act(gym.id,'wk_plan_archive',{id:p.id});await load()},'Workout plan archived')}><Archive size={14}/>Archive</button></div></td></tr>)}</tbody></table></div><div className="member-cards-mobile">{activePlans.map(p=><div className="m-card" key={'wpm-'+p.id}><div className="m-card-head"><b>{p.title}</b><span className="pill ok">{p.weekly_days||3}d/wk</span></div><div className="m-card-meta"><span>{memberName(p.member_id)}</span><span>{(p.goal||'general_fitness').replace(/_/g,' ')}</span><span>{formatDate(p.start_date,tz)}</span></div><div className="m-card-actions"><button className="subtle" onClick={()=>openPlanEditor(p.member_id,p)}>Edit</button><button className="subtle" onClick={()=>run(async()=>{await act(gym.id,'wk_plan_archive',{id:p.id});await load()},'Workout plan archived')}><Archive size={14}/>Archive</button></div></div>)}</div></>:<Empty>No active workout plans assigned yet.</Empty>}
         </article>
         {archivedPlans.length>0&&<article>
           <h3>Archived plans ({archivedPlans.length})</h3>

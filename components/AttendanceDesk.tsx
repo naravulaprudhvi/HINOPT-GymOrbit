@@ -280,24 +280,52 @@ export function AttendanceDesk(c: Context) {
         {corrections.map(cr => <div className="record" key={cr.id}><div><b>{cr.reason}</b><small>{cr.original.status || '—'} → {cr.revised.status || '—'} · {formatDateTime(cr.created_at, tz)}</small></div></div>)}
         {!corrections.length && <Empty>No attendance corrections recorded.</Empty>}
       </> : <>
-        {filtered.map(r => {
-          const isMem = r.category === 'member'
-          const displayStatus = isMem ? memberDisplayStatus(r.status) : r.status
-          const mins = sessionMinutes(r.check_in_at, r.check_out_at)
-          const isInvalidTs = mins !== null && mins < 0
-          const isMissingOut = !r.check_out_at && isPresentStatus(r.status) && r.attendance_date < todayLocal
-          const dur = formatDuration(r.check_in_at, r.check_out_at)
-          const stateText = isInvalidTs ? 'Invalid timestamps (needs owner review)' : isMissingOut ? 'Missing checkout' : r.check_out_at ? `Checked out${dur ? ' (' + dur + ')' : ''}` : isPresentStatus(r.status) ? 'Checked in' : ''
-          return <div className="record" key={r.id}>
-            <div>
-              <b>{labelFor(r)}</b> <Pill value={displayStatus} />{isInvalidTs && <> <span className="pill invalid">Invalid timestamp</span></>}{isMissingOut && <> <span className="pill missing_checkout">Missing checkout</span></>}
-              <small>{formatDate(r.attendance_date, tz)} · In: {formatTime(r.check_in_at, tz)}{r.check_out_at ? ' · Out: ' + formatTime(r.check_out_at, tz) : ''}{stateText ? ' · ' + stateText : ''} · {r.check_in_method}{r.correction_reason ? ' · ' + r.correction_reason : ''}</small>
+        {filtered.length > 0 ? <>
+          <div className="scroll desktop-table"><table><thead><tr><th>Name</th><th>Date</th><th>In</th><th>Out</th><th>Duration</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+          {filtered.map(r => {
+            const isMem = r.category === 'member'
+            const displayStatus = isMem ? memberDisplayStatus(r.status) : r.status
+            const mins = sessionMinutes(r.check_in_at, r.check_out_at)
+            const isInvalidTs = mins !== null && mins < 0
+            const isMissingOut = !r.check_out_at && isPresentStatus(r.status) && r.attendance_date < todayLocal
+            const dur = formatDuration(r.check_in_at, r.check_out_at)
+            return <tr key={r.id}>
+              <td><b>{labelFor(r)}</b><small>{r.check_in_method}{r.correction_reason ? ' · ' + r.correction_reason : ''}</small></td>
+              <td>{formatDate(r.attendance_date, tz)}</td>
+              <td>{formatTime(r.check_in_at, tz)}</td>
+              <td>{r.check_out_at ? formatTime(r.check_out_at, tz) : '—'}</td>
+              <td>{isInvalidTs ? <span className="pill invalid">Invalid</span> : isMissingOut ? <span className="pill missing_checkout">Missing out</span> : dur || '—'}</td>
+              <td><Pill value={displayStatus} /></td>
+              <td><div className="actions">{(owner || (staff && r.category === 'member')) && !r.check_out_at && isPresentStatus(r.status) && <button onClick={() => run(async () => { await act(gym.id, 'att_checkout', { id: r.id }); await load() }, 'Checked out')}>Check out</button>}{owner && <button className="subtle" onClick={() => { setPicked(r); setModal('correct') }}>Correct</button>}</div></td>
+            </tr>
+          })}
+          </tbody></table></div>
+          <div className="member-cards-mobile">
+          {filtered.map(r => {
+            const isMem = r.category === 'member'
+            const displayStatus = isMem ? memberDisplayStatus(r.status) : r.status
+            const mins = sessionMinutes(r.check_in_at, r.check_out_at)
+            const isInvalidTs = mins !== null && mins < 0
+            const isMissingOut = !r.check_out_at && isPresentStatus(r.status) && r.attendance_date < todayLocal
+            const dur = formatDuration(r.check_in_at, r.check_out_at)
+            return <div className="m-card" key={'atm-' + r.id}>
+              <div className="m-card-head"><b>{labelFor(r)}</b><Pill value={displayStatus} /></div>
+              <div className="m-card-meta">
+                <span>{formatDate(r.attendance_date, tz)}</span>
+                <span>In: {formatTime(r.check_in_at, tz)}</span>
+                {r.check_out_at && <span>Out: {formatTime(r.check_out_at, tz)}</span>}
+                {dur && !isInvalidTs && <span>{dur}</span>}
+                {isInvalidTs && <span className="pill invalid">Invalid timestamp</span>}
+                {isMissingOut && <span className="pill missing_checkout">Missing checkout</span>}
+              </div>
+              {((owner || (staff && r.category === 'member')) && !r.check_out_at && isPresentStatus(r.status)) || owner ? <div className="m-card-actions">
+                {(owner || (staff && r.category === 'member')) && !r.check_out_at && isPresentStatus(r.status) && <button onClick={() => run(async () => { await act(gym.id, 'att_checkout', { id: r.id }); await load() }, 'Checked out')}>Check out</button>}
+                {owner && <button className="subtle" onClick={() => { setPicked(r); setModal('correct') }}>Correct</button>}
+              </div> : null}
             </div>
-            {(owner || (staff && r.category === 'member')) && !r.check_out_at && isPresentStatus(r.status) && <button onClick={() => run(async () => { await act(gym.id, 'att_checkout', { id: r.id }); await load() }, 'Checked out')}>Check out</button>}
-            {owner && <button onClick={() => { setPicked(r); setModal('correct') }}>Correct</button>}
+          })}
           </div>
-        })}
-        {!filtered.length && <Empty>No attendance records match this view.</Empty>}
+        </> : <Empty>No attendance records match this view.</Empty>}
       </>}
     </article>
 
