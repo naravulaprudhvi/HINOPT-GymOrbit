@@ -24,9 +24,13 @@ jobs:
           cache-dependency-path: mobile/package-lock.json
       - name: Install Capacitor dependencies
         run: npm ci
-      - name: Sync Capacitor iOS project
+      - name: Generate bundled runtime config
         env:
-          GYMORBIT_SERVER_URL: ${{ github.event.inputs.server_url || 'https://hinopt-gymorbit.vercel.app' }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://nikvnbzekwhcqgoshudo.supabase.co' }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          GYMORBIT_API_BASE: ${{ github.event.inputs.server_url || 'https://hinopt-gymorbit.vercel.app' }}
+        run: node scripts/write-runtime-config.mjs
+      - name: Sync Capacitor iOS project
         run: npx cap sync ios
       - name: Build iOS Simulator app (unsigned)
         working-directory: mobile/ios/App

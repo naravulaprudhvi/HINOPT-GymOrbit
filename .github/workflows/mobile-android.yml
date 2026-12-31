@@ -47,9 +47,13 @@ jobs:
           fi
       - name: Install Capacitor dependencies
         run: npm ci
-      - name: Sync Capacitor Android project
+      - name: Generate bundled runtime config
         env:
-          GYMORBIT_SERVER_URL: ${{ github.event.inputs.server_url || 'https://hinopt-gymorbit.vercel.app' }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://nikvnbzekwhcqgoshudo.supabase.co' }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          GYMORBIT_API_BASE: ${{ github.event.inputs.server_url || 'https://hinopt-gymorbit.vercel.app' }}
+        run: node scripts/write-runtime-config.mjs
+      - name: Sync Capacitor Android project
         run: npx cap sync android
       - name: Make Gradle wrapper executable
         run: chmod +x android/gradlew

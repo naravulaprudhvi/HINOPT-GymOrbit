@@ -1,28 +1,29 @@
 import type { CapacitorConfig } from '@capacitor/cli'
 
-const serverUrl = process.env.GYMORBIT_SERVER_URL || 'https://hinopt-gymorbit.vercel.app'
-
 const config: CapacitorConfig = {
   appId: 'com.hinopt.gymorbit',
   appName: 'Hinopt GymOrbit',
   webDir: 'www',
   server: {
-    url: serverUrl,
-    cleartext: serverUrl.startsWith('http://'),
+    // Bundled local app served from https://localhost (Android) / capacitor://localhost (iOS).
+    // No remote server.url — UI launches instantaneously offline and connects only to authoritative APIs.
+    androidScheme: 'https',
+    iosScheme: 'capacitor',
     errorPath: 'offline.html',
     allowNavigation: [
-      'hinopt-gymorbit.vercel.app',
+      'localhost',
       '*.supabase.co',
+      'hinopt-gymorbit.vercel.app',
     ],
   },
   android: {
-    backgroundColor: '#12332a',
+    backgroundColor: '#0F5C47',
     allowMixedContent: false,
     captureInput: true,
     webContentsDebuggingEnabled: false,
   },
   ios: {
-    backgroundColor: '#12332a',
+    backgroundColor: '#0F5C47',
     contentInset: 'automatic',
     scheme: 'HinoptGymOrbit',
     scrollEnabled: true,
