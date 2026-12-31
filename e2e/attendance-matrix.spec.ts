@@ -45,11 +45,23 @@ test('owner views all attendance categories, logs manual status with reason, and
   await page.getByRole('button',{name:'Save record'}).click()
   await expect(page.getByRole('status')).toContainText('Attendance recorded')
 
-  // Verify Corrections tab shows the audit entry
+  // Filter to the recorded date and verify the leave record with audit reason
+  await page.getByLabel('From').fill(testDate)
+  await page.getByLabel('To').fill(testDate)
+  const recordRow=page.locator('.record').filter({hasText:'QA medical leave record'})
+  await expect(recordRow).toBeVisible()
+  await expect(recordRow).toContainText('leave')
+
+  // Apply an audited correction and verify it appears in Corrections tab
+  await recordRow.getByRole('button',{name:'Correct'}).click()
+  await page.getByLabel('Updated status').selectOption('corrected')
+  await page.getByLabel('Correction reason (required, 5+ chars)').fill('QA verified leave correction')
+  await page.getByRole('button',{name:'Apply correction'}).click()
+  await expect(page.getByRole('status')).toContainText('Attendance corrected')
   await page.getByRole('button',{name:'Corrections',exact:true}).click()
-  await expect(page.locator('article')).toContainText('QA medical leave record')
+  await expect(page.locator('article')).toContainText('QA verified leave correction')
  }finally{
-  await db.from('attendance_corrections').delete().eq('gym_id',GYM1).eq('reason','QA medical leave record')
+  await db.from('attendance_corrections').delete().eq('gym_id',GYM1).eq('reason','QA verified leave correction')
   if(m)await db.from('attendance').delete().eq('gym_id',GYM1).eq('member_id',m.id).eq('attendance_date',testDate)
  }
 })

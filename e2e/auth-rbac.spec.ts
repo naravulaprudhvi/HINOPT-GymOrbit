@@ -40,6 +40,7 @@ test('role-based navigation strictly scopes menus for owner, staff, trainer, and
  await expect(nav.getByRole('button',{name:'Gym settings',exact:true})).toBeVisible()
  await expect(nav.getByRole('button',{name:'Platform admin',exact:true})).toHaveCount(0)
  await page.getByRole('button',{name:'Sign out'}).click()
+ await page.getByLabel('Email address').waitFor()
 
  // Staff: has Payments & WhatsApp demo, no Gym settings or Platform admin
  await signIn(page,'staff1@example.test')
@@ -48,6 +49,7 @@ test('role-based navigation strictly scopes menus for owner, staff, trainer, and
  await expect(nav.getByRole('button',{name:'Gym settings',exact:true})).toHaveCount(0)
  await expect(nav.getByRole('button',{name:'Platform admin',exact:true})).toHaveCount(0)
  await page.getByRole('button',{name:'Sign out'}).click()
+ await page.getByLabel('Email address').waitFor()
 
  // Trainer: only Members, Attendance, Training plans
  await signIn(page,'trainer1@example.test')
@@ -58,6 +60,7 @@ test('role-based navigation strictly scopes menus for owner, staff, trainer, and
  await expect(nav.getByRole('button',{name:'Gym settings',exact:true})).toHaveCount(0)
  await expect(nav.getByRole('button',{name:'Platform admin',exact:true})).toHaveCount(0)
  await page.getByRole('button',{name:'Sign out'}).click()
+ await page.getByLabel('Email address').waitFor()
 
  // Member: has card, payments, receipts, training, notifications, profile; no Gym settings or admin
  await signIn(page,'member1@example.test')
