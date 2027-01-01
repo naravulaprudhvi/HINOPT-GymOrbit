@@ -13,7 +13,7 @@ const MEAL_FIELDS: [string, string][] = [
   ['snacks', 'Snacks'],
 ]
 
-const LABEL_REGEX = /(?:^|[;\n]\s*|(?<=[.!?])\s+)(breakfast|morning\s+snack|mid[-\s]?morning|lunch|evening\s+snack|snack|snacks|dinner)\s*[:\-]\s*/gi
+const LABEL_REGEX = /(?:^|[;·|\n]\s*|(?<=[.!?])\s+)(breakfast|morning\s+snack|mid[-\s]?morning|lunch|evening\s+snack|snack|snacks|dinner)\s*[:\-]\s*/gi
 
 /**
  * Safely converts a diet_plans.content day entry into structured meal sections.
@@ -49,7 +49,7 @@ export function parseDietMeals(entry: Record<string, string> | undefined | null)
     const label = rawLabel.replace(/\b\w/g, c => c.toUpperCase())
     const start = (m.index ?? 0) + m[0].length
     const end = i + 1 < matches.length ? (matches[i + 1].index ?? rawInstructions.length) : rawInstructions.length
-    const text = rawInstructions.slice(start, end).trim().replace(/[;\s]+$/, '')
+    const text = rawInstructions.slice(start, end).trim().replace(/[;·|\s]+$/, '')
     if (text) parsed.push({ key: rawLabel.toLowerCase().replace(/\s+/g, '_'), label, text })
   }
 
