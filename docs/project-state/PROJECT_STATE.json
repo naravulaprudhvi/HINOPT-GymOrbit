@@ -1,0 +1,73 @@
+{
+  "project": "HINOPT GymOrbit",
+  "repository": "https://github.com/naravulaprudhvi/HINOPT-GymOrbit",
+  "updatedAt": "2027-01-01T12:48:00+05:30",
+  "branch": "fix/v2.3.3-gym-auth-001",
+  "releaseCandidateCommit": "f425606ccbc95e391a4ba9ee74ccda23b3d6b1cf",
+  "mainProductionCommit": "9cd37a8ac46816901af4878017098280fc94f420",
+  "pullRequest": "https://github.com/naravulaprudhvi/HINOPT-GymOrbit/pull/1",
+  "pullRequestMerged": false,
+  "version": {
+    "candidate": "2.3.3",
+    "versionCode": 15,
+    "production": "2.3.2",
+    "productionVersionCode": 14,
+    "applicationId": "com.hinopt.gymorbit"
+  },
+  "deployments": {
+    "productionUrl": "https://hinopt-gymorbit.vercel.app",
+    "productionVersion": "v2.3.2",
+    "productionDeploymentId": "dpl_8JS1dYMGSR6XFgW9gDv3C7xwQZif",
+    "previewUrl": "https://hinopt-gymorbit-40nj8dmul-naravulaprudhvi.vercel.app",
+    "previewDeploymentId": "dpl_DXfki5zXRfG9SxDdfGM62dck95wQ",
+    "previewProtection": ["vercel_authentication"],
+    "supabaseProjectRef": "nikvnbzekwhcqgoshudo"
+  },
+  "androidArtifact": {
+    "releaseApkPath": ".local/android-builds/v2.3.3/app-release.apk",
+    "releaseApkBytes": 4911530,
+    "releaseApkSha256": "6A7E3ACEACAFA98C13C2821520D8765CF825B2A2286F813D9D7E358D43386C37",
+    "signingCertDn": "CN=Hinopt GymOrbit, O=Hinopt, C=IN",
+    "signingCertSha256": "2e773b3c9a227fc1840ee813ac5a1d1207f899aa61ad099bcf1e5f7f1595ac1d",
+    "nonDebuggable": true,
+    "installedDevice": "Infinix X6851 (Android 15 / API 35, serial 1215131447020091)",
+    "runtimeApiBase": "https://hinopt-gymorbit.vercel.app",
+    "runtimeSupabaseUrl": "https://nikvnbzekwhcqgoshudo.supabase.co"
+  },
+  "automatedVerification": {
+    "eslint": "PASS",
+    "typescript": "PASS",
+    "pgtap": "40/40 PASS",
+    "vitest": "40/40 PASS",
+    "playwrightE2e": "39/39 PASS",
+    "totalAutomatedTests": "119/119 PASS",
+    "nextBuild": "PASS",
+    "mobileViteBuild": "PASS",
+    "androidGradleBuild": "BUILD SUCCESSFUL",
+    "prodDependencyAudit": "0 vulnerabilities",
+    "devDependencyAdvisories": 5,
+    "ciRun": "https://github.com/naravulaprudhvi/HINOPT-GymOrbit/actions/runs/53104494123"
+  },
+  "defects": {
+    "resolved": [
+      { "id": "AND-SW-01", "severity": "P1", "summary": "Web PWA /sw.js registered inside Capacitor WebView", "status": "FIXED_AND_VERIFIED" },
+      { "id": "AND-UX-02", "severity": "P1", "summary": "signOut() leaked previous user view/gym state on shared Android devices", "status": "FIXED_AND_VERIFIED" },
+      { "id": "GYM-AUTH-001", "severity": "P0", "summary": "Login password eye toggle stretched across 100% of input; required asterisk wrapped", "status": "FIXED_AND_VERIFIED_ON_RELEASE_APK" },
+      { "id": "GYM-NUT-002", "severity": "P2", "summary": "parseDietMeals collapsed middle-dot and pipe separated meals into 1 item", "status": "FIXED_AND_VERIFIED_ON_RELEASE_APK" }
+    ],
+    "deferred": [
+      { "id": "GYM-PDF-003", "severity": "P3", "summary": "Receipt PDF Authorized issuer prints immutable actor UUID instead of staff name" },
+      { "id": "AND-IME-001", "severity": "P3", "summary": "Member bottom nav floats above soft keyboard under adjustResize" }
+    ]
+  },
+  "pendingExternalOrManual": [
+    "Configure hosted custom SMTP in Supabase Dashboard (nikvnbzekwhcqgoshudo -> Authentication -> SMTP Settings)",
+    "Set ONESIGNAL_IDENTITY_JWT_SECRET in Vercel if enabling OneSignal v16 JWT mode (optional)",
+    "Configure Firebase google-services.json + APNs key if enabling remote push (optional)",
+    "Meta WhatsApp Business API approval & credentials (optional; WHATSAPP_ENABLED=false)",
+    "Optical QR code decode in front of Infinix rear camera",
+    "Local reminder notification visual arrival & tap verification",
+    "iOS Xcode build & physical iPhone testing (requires macOS/Xcode/Apple signing)"
+  ],
+  "nextAction": "Await owner approval to merge PR #1 into main and deploy v2.3.3 to Vercel production."
+}
