@@ -1,6 +1,6 @@
 {
   "name": "hinopt-gymorbit",
-  "version": "1.0.0",
+  "version": "2.3.2",
   "main": "index.js",
   "scripts": {
     "test": "vitest run",
@@ -47,7 +47,6 @@
     "eslint": "9.39.5",
     "eslint-config-next": "16.5.3",
     "node": "24.24.0",
-    "prettier": "3.10.3",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
     "vitest": "5.1.2",

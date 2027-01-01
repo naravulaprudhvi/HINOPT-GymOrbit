@@ -104,3 +104,42 @@ describe('OneSignal server helpers', () => {
     }
   })
 })
+
+describe('recovery-verify route env fallback', () => {
+  it('returns 503 cleanly when neither anon nor publishable Supabase key is configured', async () => {
+    const { POST } = await import('../app/api/auth/recovery-verify/route')
+    const saved = {
+      url: process.env.NEXT_PUBLIC_SUPABASE_URL,
+      surl: process.env.SUPABASE_URL,
+      anon: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+      pub: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+      sanon: process.env.SUPABASE_ANON_KEY,
+    }
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL
+    delete process.env.SUPABASE_URL
+    delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+    delete process.env.SUPABASE_ANON_KEY
+    try {
+      const req = new Request('http://localhost:3000/api/auth/recovery-verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000' },
+        body: JSON.stringify({
+          email: 'user@example.com',
+          otp: '123456',
+          password: 'NewPassword123',
+        }),
+      })
+      const res = await POST(req)
+      expect(res.status).toBe(503)
+      const json = (await res.json()) as { error?: string }
+      expect(json.error).toMatch(/unavailable/i)
+    } finally {
+      if (saved.url !== undefined) process.env.NEXT_PUBLIC_SUPABASE_URL = saved.url
+      if (saved.surl !== undefined) process.env.SUPABASE_URL = saved.surl
+      if (saved.anon !== undefined) process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = saved.anon
+      if (saved.pub !== undefined) process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = saved.pub
+      if (saved.sanon !== undefined) process.env.SUPABASE_ANON_KEY = saved.sanon
+    }
+  })
+})

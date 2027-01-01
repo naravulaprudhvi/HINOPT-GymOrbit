@@ -93,3 +93,16 @@ test('cross-gym and privilege-escalation API commands are rejected',async({reque
  })
  expect(memberEscalation.status()).toBe(403)
 })
+
+test('signOut resets active view so next role lands on its default home screen',async({page})=>{
+ await signIn(page,'owner1@example.test')
+ const nav=page.getByRole('navigation',{name:'Main navigation'})
+ await nav.getByRole('button',{name:'Payments & Receipts',exact:true}).click()
+ await expect(page.getByRole('heading',{name:'Payments & Receipts'})).toBeVisible()
+ await page.getByRole('button',{name:'Sign out'}).click()
+ await page.getByLabel('Email address').waitFor()
+
+ await signIn(page,'member1@example.test')
+ await expect(page.getByRole('heading',{name:'Digital membership card'})).toBeVisible()
+ await expect(page.getByRole('heading',{name:'Payments & Receipts'})).toHaveCount(0)
+})

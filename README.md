@@ -124,15 +124,18 @@ npx wrangler deploy --dry-run --outdir .local/dry-run
 npm audit --audit-level=moderate
 ```
 
-### Latest Verified Results (`main` @ `67afeec`)
-- **GitHub Actions CI (`Verify GymOrbit`):** [Run 51769732464](https://github.com/naravulaprudhvi/HINOPT-GymOrbit/actions/runs/51769732464) — **SUCCESS (`8m50s`)**
-- **Database migrations:** 11 migrations (`202612240001_schema.sql` → `202612250003_attendance_and_workouts.sql`) verified locally from scratch and applied 1:1 on hosted Supabase (`nikvnbzekwhcqgoshudo`).
-- **pgTAP (`supabase/tests/isolation.sql`):** **37/37 PASS**
-- **Vitest (`domain`, `services`, `simulator`, `attendance-workouts`):** **4/4 files, 19/19 PASS**
-- **Playwright E2E (`renewal`, `workflows`, `workspace`, `simulator`):** **9/9 PASS**
-- **ESLint, TypeScript strict, Next.js build, OpenNext Worker build & Wrangler dry-run:** **PASS**
-- **Dependency audit:** **0 vulnerabilities**
-- **Live Vercel Production smoke checks:** `/` `200`, `/api/health` `200`, unauthenticated `/api/command` `401`, disabled `/api/whatsapp` `403`, `worker-src 'self' blob:`, and `script-src` strictly excludes `'unsafe-eval'`.
+### Latest Verified Results (`main` @ `8ed61a6` — `v2.3.1`)
+- **GitHub Actions CI (`Verify GymOrbit`):** [Run 52972609720](https://github.com/naravulaprudhvi/HINOPT-GymOrbit/actions/runs/52972609720) — **SUCCESS**
+- **Android Build CI (`Build Android (APK & AAB)`):** [Run 52972609714](https://github.com/naravulaprudhvi/HINOPT-GymOrbit/actions/runs/52972609714) — **SUCCESS** (`versionName: 2.3.1`, `versionCode: 13`, persistent keystore)
+- **Database migrations:** 14 migrations (`202612240001_schema.sql` → `202612310002_recovery_rate_limit.sql`).
+- **pgTAP (`supabase/tests/isolation.sql`):** **40/40 PASS** locally against isolated Supabase (`127.0.0.1:54322`).
+- **Vitest (7 suites):** **38/38 PASS** locally (including DB integration suites + `recovery-verify` env-fallback test).
+- **Playwright E2E (9 specs, Chromium + `axe-core`):** **37/37 PASS** locally.
+- **ESLint, TypeScript strict, Next.js build, OpenNext Worker build & Wrangler dry-run:** **PASS**.
+- **Production dependency audit (`npm audit --omit=dev`):** **0 vulnerabilities**.
+- **Live Vercel Production smoke checks (`https://hinopt-gymorbit.vercel.app`):** `/api/health` `200`, `OPTIONS /api/whatsapp/simulator` (`https://localhost`) `204`, `OPTIONS /api/command` (`capacitor://localhost`) `204`, `OPTIONS /api/command` (`https://evil.example`) `403`, per-request nonce CSP excluding `'unsafe-eval'`.
+- **Standalone Mobile (`mobile/`):** Shared React + Vite bundle for Capacitor Android & iOS (zero `server.url`), strict mobile CORS allowlist, offline/timeout `api()` client hardening.
+- **Android Patch RC (`v2.3.2`, `versionCode 14`):** Persistently signed Debug & non-debuggable Release APKs built locally; live 5-role interactive WebView QA on **Infinix X6851** (Android 15): **`36/36 PASS, 0 FAIL, ZERO_SW_OR_CRASH_ERRORS`**. Fixed `/sw.js` native error and `signOut()` cross-user view-state leak. Uncommitted pending review.
 
 ---
 
@@ -157,13 +160,9 @@ Hosted demo credentials for the two isolated `is_demo = true` gyms (**Orbit Athl
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Request paths, trust boundaries, and transaction design |
 | [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | Tables, RLS policies, RPCs, and membership date rules |
 | [API_DOCUMENTATION.md](API_DOCUMENTATION.md) | HTTP endpoints, command actions, scopes, and status codes |
-| [SECURITY.md](SECURITY.md) / [SECURITY_AUDIT.md](SECURITY_AUDIT.md) | Access controls, privacy, backups, and security review |
-| [WHATSAPP_SIMULATOR.md](WHATSAPP_SIMULATOR.md) | Mock provider architecture and 17 assistant workflows |
-| [META_PRODUCTION_ACTIVATION.md](META_PRODUCTION_ACTIVATION.md) | Future checklist to enable official Meta Cloud API |
-| [DEMO_SETUP.md](DEMO_SETUP.md) / [DEMO_PRESENTATION_GUIDE.md](DEMO_PRESENTATION_GUIDE.md) | Demo environment setup and walkthrough guide |
-| [CONFIGURATION_CHECKLIST.md](CONFIGURATION_CHECKLIST.md) | Environment variable matrix and external service status |
-| [TEST_REPORT.md](TEST_REPORT.md) | Executed local, CI, and hosted verification records |
-| [PROJECT_COMPLETION_STATUS.md](PROJECT_COMPLETION_STATUS.md) | Module status and completion summary |
-| [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | Remaining external checks and known limitations |
-| [HANDOVER.md](HANDOVER.md) | Operational handover and rollback notes |
-| [DEPLOYMENT.md](DEPLOYMENT.md) / [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) | Deployment, preview, release, and rollback procedures |
+| [SECURITY.md](SECURITY.md) | Access controls, privacy, backups, and security model |
+| [PROGRESS.md](PROGRESS.md) | Current implementation status, verification history, and handover log |
+| [MOBILE_ARCHITECTURE.md](MOBILE_ARCHITECTURE.md) | Shared React + Vite Capacitor Android/iOS architecture |
+| [ONESIGNAL_AND_EMAIL_SETUP.md](ONESIGNAL_AND_EMAIL_SETUP.md) | OneSignal push & custom SMTP setup checklist |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | Deployment, preview, release, and rollback procedures |
+| [`docs/archive/`](docs/archive/) | Archived point-in-time reports, checklists, demo guides, and historical audits (19 files) |

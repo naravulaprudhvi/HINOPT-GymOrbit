@@ -23,7 +23,8 @@ export default function Workspace(){
  const user=session?.user.id
  useEffect(()=>{
   const invited=location.hash.includes('type=invite')
-  if('serviceWorker' in navigator)void navigator.serviceWorker.register('/sw.js').catch(()=>{})
+  const isNativeBundled=typeof window!=='undefined'&&Boolean((window as unknown as {GYMORBIT_CONFIG?:{apiBase?:string}}).GYMORBIT_CONFIG?.apiBase)
+  if(!isNativeBundled&&'serviceWorker' in navigator)void navigator.serviceWorker.register('/sw.js').catch(()=>{})
   let live=true,settled=false
   const finish=(s:Session|null,errMsg?:string)=>{
    if(!live)return
@@ -112,6 +113,7 @@ export default function Workspace(){
  function signOut(){
   ;(window as unknown as {GymOrbitNative?:{cancelDailyReminder?:()=>boolean}}).GymOrbitNative?.cancelDailyReminder?.()
   void logoutOneSignalWeb()
+  setView('');setFocus('');setNotice('');setError('');setMenu(false);selectGym('')
   void browser().auth.signOut().finally(()=>{try{history.replaceState(null,'','/')}catch{}})
  }
  function refresh(){setRev(x=>x+1)}

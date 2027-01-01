@@ -31,14 +31,4 @@ export function Scanner({onRead}:{onRead:(text:string)=>void}){const [err,set]=u
 export function Pill({value}:{value:string}){return <span className={'pill '+value}>{value}</span>}
 export function Empty({children}:{children:React.ReactNode}){return <p className="empty">{children}</p>}
 export function Skeleton({rows=3,label='Loading…'}:{rows?:number;label?:string}){return <div className="skeleton-stack" aria-busy="true" aria-label={label}>{Array.from({length:rows}).map((_,i)=><div key={i} className="skeleton row"/>)}</div>}
-export function ProgressRing({value,size=56,stroke=5,label,accent='#B7F34A'}:{value:number;size?:number;stroke?:number;label?:string;accent?:string}){
- const pct=Math.max(0,Math.min(100,Math.round(value))),r=(size-stroke)/2,c=2*Math.PI*r,offset=c-(pct/100)*c
- return <div className="progress-ring" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={label||`${pct}% complete`} style={{width:size,height:size}}>
-  <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-   <circle cx={size/2} cy={size/2} r={r} fill="none" stroke="var(--line)" strokeWidth={stroke}/>
-   <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={accent} strokeWidth={stroke} strokeDasharray={c} strokeDashoffset={offset} strokeLinecap="round" transform={`rotate(-90 ${size/2} ${size/2})`}/>
-  </svg>
-  <span>{pct}%</span>
- </div>
-}
 

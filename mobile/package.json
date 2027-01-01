@@ -1,6 +1,6 @@
 {
   "name": "hinopt-gymorbit-mobile",
-  "version": "2.1.0",
+  "version": "2.3.2",
   "private": true,
   "description": "Shared React + Vite standalone Capacitor Android & iOS mobile app for HINOPT GymOrbit.",
   "scripts": {
