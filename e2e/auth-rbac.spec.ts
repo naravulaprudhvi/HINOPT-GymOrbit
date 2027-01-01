@@ -106,3 +106,47 @@ test('signOut resets active view so next role lands on its default home screen',
  await expect(page.getByRole('heading',{name:'Digital membership card'})).toBeVisible()
  await expect(page.getByRole('heading',{name:'Payments & Receipts'})).toHaveCount(0)
 })
+
+test('GYM-AUTH-001: password toggle stays right-aligned, input receives center taps, and labels render inline',async({page})=>{
+ await page.setViewportSize({width:360,height:760})
+ await page.goto('/')
+ const pw=page.locator('.pw-wrap input[name="password"]')
+ const toggle=page.locator('.pw-wrap button.pw-toggle')
+ await expect(pw).toBeVisible()
+ await expect(toggle).toBeVisible()
+ await expect(toggle).toHaveAttribute('type','button')
+
+ const geom=await page.evaluate(()=>{
+  const inp=document.querySelector('.pw-wrap input[name="password"]')!
+  const btn=document.querySelector('.pw-wrap button.pw-toggle')!
+  const lbl=document.querySelector('label.req-label')!
+  const ir=inp.getBoundingClientRect()
+  const br=btn.getBoundingClientRect()
+  const hit=document.elementFromPoint(ir.left+ir.width*0.35,ir.top+ir.height/2)
+  const hitCenter=document.elementFromPoint(ir.left+ir.width*0.5,ir.top+ir.height/2)
+  return {
+   btnWidth:br.width,
+   btnLeft:br.left,
+   inpLeft:ir.left,
+   inpRight:ir.right,
+   inpWidth:ir.width,
+   hitTag:hit?.tagName,
+   hitCenterTag:hitCenter?.tagName,
+   lblDisplay:getComputedStyle(lbl).display,
+  }
+ })
+ expect(geom.btnWidth).toBeLessThanOrEqual(48)
+ expect(geom.btnLeft).toBeGreaterThan(geom.inpLeft+geom.inpWidth*0.7)
+ expect(geom.hitTag).toBe('INPUT')
+ expect(geom.hitCenterTag).toBe('INPUT')
+ expect(geom.lblDisplay).not.toBe('flex')
+
+ await pw.tap().catch(()=>pw.click())
+ await pw.fill('SecretPass123')
+ await expect(pw).toHaveAttribute('type','password')
+ await toggle.click()
+ await expect(pw).toHaveAttribute('type','text')
+ await expect(pw).toHaveValue('SecretPass123')
+ await toggle.click()
+ await expect(pw).toHaveAttribute('type','password')
+})
