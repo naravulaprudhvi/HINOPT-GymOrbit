@@ -1,6 +1,6 @@
 'use client'
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Archive, ArrowLeft, Bell, MessageSquare, Plus, RefreshCw, Search, Send, Users } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { AlertCircle, Archive, ArrowDown, ArrowLeft, Bell, Check, ChevronUp, Clock, Megaphone, MessageSquare, Plus, RefreshCw, Search, Send, Users } from 'lucide-react'
 import { act, browser } from '@/lib/browser'
 import { formatDate, formatDateTime } from '@/lib/date'
 import { money } from '@/lib/domain'
@@ -24,6 +24,9 @@ interface MessageRow {
   sender_role: string
   body: string
   created_at: string
+  client_key?: string
+  _status?: 'sending' | 'sent' | 'failed'
+  _error?: string
 }
 interface RenewalReqRow {
   id: string
@@ -33,6 +36,16 @@ interface RenewalReqRow {
   status: 'open' | 'acknowledged' | 'completed' | 'cancelled'
   created_at: string
 }
+interface AnnouncementRow {
+  id: string
+  kind: 'announcement' | 'closure'
+  message: string
+  created_at: string
+  recipients: number
+  broadcast_key: string
+}
+
+const MSG_PAGE_SIZE = 50
 
 function friendlyCommError(err: unknown): string {
   const msg = String((err as { message?: string })?.message || err || '')
@@ -48,94 +61,293 @@ function friendlyCommError(err: unknown): string {
   return msg || 'Unable to load Communication Center. Please try again.'
 }
 
+function dateGroupLabel(iso: string, tz: string): string {
+  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz })
+  const day = fmt.format(new Date(iso))
+  const today = fmt.format(new Date())
+  const yesterday = fmt.format(new Date(Date.now() - 86400000))
+  if (day === today) return 'Today'
+  if (day === yesterday) return 'Yesterday'
+  return formatDate(iso, tz)
+}
+
+function shortTime(iso: string, tz: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-IN', { timeZone: tz, hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
+  } catch {
+    return formatDateTime(iso, tz)
+  }
+}
+
 export function CommunicationCenter(c: Context) {
-  const { gym, role, go, run, revision } = c
+  const { gym, role, focus, go } = c
   const isDesk = role === 'owner' || role === 'staff'
   const isMember = role === 'member'
   const isTrainer = role === 'trainer'
   const tz = gym.timezone || 'Asia/Kolkata'
 
-  const [tab, setTab] = useState<'inbox' | 'contacts' | 'renewals'>('inbox')
+  const [myId, setMyId] = useState('')
+  const myIdRef = useRef('')
+  const [tab, setTab] = useState<'inbox' | 'contacts' | 'announcements' | 'renewals'>(
+    focus === 'announcements' ? 'announcements' : focus === 'contacts' && !isMember ? 'contacts' : focus === 'renewals' ? 'renewals' : 'inbox'
+  )
   const [convs, setConvs] = useState<ConversationRow[]>([])
   const [unread, setUnread] = useState<Record<string, number>>({})
+  const [inboxSummary, setInboxSummary] = useState({ totalConversations: 0, unreadConversations: 0, totalUnreadMessages: 0 })
+  const [lastPreview, setLastPreview] = useState<Record<string, string>>({})
   const [selectedId, setSelectedId] = useState('')
+  const selectedIdRef = useRef('')
   const [mobileThreadOpen, setMobileThreadOpen] = useState(false)
   const [messages, setMessages] = useState<MessageRow[]>([])
+  const [hasOlder, setHasOlder] = useState(false)
+  const [loadingOlder, setLoadingOlder] = useState(false)
+  const [loadingMsgs, setLoadingMsgs] = useState(false)
   const [requests, setRequests] = useState<RenewalReqRow[]>([])
+  const [announcements, setAnnouncements] = useState<AnnouncementRow[]>([])
   const [members, setMembers] = useState<Member[]>([])
   const [plans, setPlans] = useState<Plan[]>([])
   const [query, setQuery] = useState('')
   const [contactQuery, setContactQuery] = useState('')
   const [contactFilter, setContactFilter] = useState('all')
   const [category, setCategory] = useState('all')
+  const [unreadOnly, setUnreadOnly] = useState(false)
   const [showArchived, setShowArchived] = useState(false)
   const [draft, setDraft] = useState('')
+  const draftsRef = useRef<Record<string, string>>({})
   const [busy, setBusy] = useState(true)
-  const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
-  const [modal, setModal] = useState<'' | 'new' | 'renewal'>('')
+  const [localNotice, setLocalNotice] = useState('')
+  const [showScrollBtn, setShowScrollBtn] = useState(false)
+  const [modal, setModal] = useState<'' | 'new' | 'renewal' | 'announcement'>('')
   const [newSubject, setNewSubject] = useState('')
   const [newCategory, setNewCategory] = useState<ConversationRow['category']>(isTrainer ? 'training' : 'support')
   const [newMemberId, setNewMemberId] = useState('')
   const [newBody, setNewBody] = useState('')
+  const [newBusy, setNewBusy] = useState(false)
   const [reqPlanId, setReqPlanId] = useState('')
   const [reqNote, setReqNote] = useState('')
+  const [reqBusy, setReqBusy] = useState(false)
+  const [annKind, setAnnKind] = useState<'announcement' | 'closure'>('announcement')
+  const [annBody, setAnnBody] = useState('')
+  const [annBusy, setAnnBusy] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
+  const logRef = useRef<HTMLDivElement>(null)
+  const composerRef = useRef<HTMLTextAreaElement>(null)
 
-  const loadList = useCallback(async () => {
-    setBusy(true); setError('')
+  useEffect(() => {
+    selectedIdRef.current = selectedId
+  }, [selectedId])
+
+  useEffect(() => {
+    void browser().auth.getUser().then(({ data }) => {
+      if (data.user?.id) { myIdRef.current = data.user.id; setMyId(data.user.id) }
+    })
+  }, [])
+
+  function flash(msg: string) {
+    setLocalNotice(msg)
+    setTimeout(() => setLocalNotice(cur => cur === msg ? '' : cur), 3500)
+  }
+
+  function selectConversation(cid: string, openMobile = true) {
+    if (selectedIdRef.current && selectedIdRef.current !== cid) {
+      draftsRef.current[selectedIdRef.current] = draft
+    }
+    setSelectedId(cid)
+    selectedIdRef.current = cid
+    setDraft(draftsRef.current[cid] || '')
+    setShowScrollBtn(false)
+    if (openMobile) setMobileThreadOpen(true)
+  }
+
+  const loadList = useCallback(async (showSpinner = true) => {
+    if (showSpinner) setBusy(true)
+    setError('')
     try {
       const db = browser()
       let cq = db.from('conversations').select('*').eq('gym_id', gym.id).order('last_message_at', { ascending: false }).limit(100)
       if (!showArchived) cq = cq.is('archived_at', null)
-      const [cRes, uRes, mRes, pRes, rRes] = await Promise.all([
+      const [cRes, uRes, sRes, mRes, pRes, rRes, aRes] = await Promise.all([
         cq,
         db.rpc('comm_unread_counts', { g: gym.id }),
+        db.rpc('comm_inbox_summary', { g: gym.id }),
         db.from('member_directory').select('id,full_name,member_code,membership_status,end_date').eq('gym_id', gym.id).order('full_name'),
         db.from('plans').select('*').eq('gym_id', gym.id).eq('active', true).order('price'),
         db.from('member_renewal_requests').select('*').eq('gym_id', gym.id).order('created_at', { ascending: false }).limit(50),
+        db.from('notification_jobs').select('id,kind,message,created_at,dedupe').eq('gym_id', gym.id).in('kind', ['announcement', 'closure']).order('created_at', { ascending: false }).limit(80),
       ])
       if (cRes.error) throw cRes.error
       if (mRes.error) throw mRes.error
       const list = (cRes.data || []) as ConversationRow[]
       setConvs(list)
-      setUnread(Object.fromEntries(((uRes.data || []) as { conversation_id: string; unread_count: number }[]).map(x => [x.conversation_id, Number(x.unread_count || 0)])))
+      const unreadMap = Object.fromEntries(((uRes.data || []) as { conversation_id: string; unread_count: number }[]).map(x => [x.conversation_id, Number(x.unread_count || 0)]))
+      setUnread(unreadMap)
+      const sumRow = ((sRes.data || []) as { total_conversations: number; unread_conversations: number; total_unread_messages: number }[])[0]
+      if (sumRow) {
+        setInboxSummary({
+          totalConversations: Number(sumRow.total_conversations || 0),
+          unreadConversations: Number(sumRow.unread_conversations || 0),
+          totalUnreadMessages: Number(sumRow.total_unread_messages || 0),
+        })
+      } else {
+        const unreadConvs = list.filter(cv => (unreadMap[cv.id] || 0) > 0).length
+        const unreadMsgs = Object.values(unreadMap).reduce((s, n) => s + (n || 0), 0)
+        setInboxSummary({ totalConversations: list.length, unreadConversations: unreadConvs, totalUnreadMessages: unreadMsgs })
+      }
+      if (list.length > 0) {
+        const { data: previewRows } = await db
+          .from('messages')
+          .select('conversation_id,body,created_at')
+          .in('conversation_id', list.map(x => x.id))
+          .order('created_at', { ascending: false })
+          .limit(200)
+        const pMap: Record<string, string> = {}
+        for (const pr of (previewRows || []) as { conversation_id: string; body: string }[]) {
+          if (!pMap[pr.conversation_id]) pMap[pr.conversation_id] = pr.body
+        }
+        setLastPreview(prev => ({ ...pMap, ...prev }))
+      }
       setMembers((mRes.data || []) as Member[])
       setPlans((pRes.data || []) as Plan[])
       setRequests((rRes.data || []) as RenewalReqRow[])
-      setSelectedId(old => list.find(x => x.id === old)?.id || list[0]?.id || '')
+      const annMap = new Map<string, AnnouncementRow>()
+      for (const row of (aRes.data || []) as { id: string; kind: 'announcement' | 'closure'; message: string; created_at: string; dedupe?: string | null }[]) {
+        const key = row.dedupe || `${row.kind}|${row.message}|${row.created_at.slice(0, 13)}`
+        const existing = annMap.get(key)
+        if (existing) { existing.recipients += 1; continue }
+        annMap.set(key, { id: row.id, kind: row.kind, message: row.message || '', created_at: row.created_at, recipients: 1, broadcast_key: key })
+      }
+      setAnnouncements(Array.from(annMap.values()))
+      setSelectedId(old => {
+        const next = list.find(x => x.id === old)?.id || list[0]?.id || ''
+        selectedIdRef.current = next
+        return next
+      })
     } catch (e) {
       setError(friendlyCommError(e))
     } finally {
-      setBusy(false)
+      if (showSpinner) setBusy(false)
     }
   }, [gym.id, showArchived])
 
-  useEffect(() => { let ok = true; Promise.resolve().then(() => { if (ok) void loadList() }); return () => { ok = false } }, [loadList, revision])
+  useEffect(() => {
+    let ok = true
+    Promise.resolve().then(() => { if (ok) void loadList(true) })
+    return () => { ok = false }
+  }, [loadList])
 
-  const loadMessages = useCallback(async (cid: string) => {
-    if (!cid) { setMessages([]); return }
-    const db = browser()
-    const { data, error: me } = await db.from('messages').select('*').eq('conversation_id', cid).order('created_at', { ascending: true }).limit(200)
-    if (me) { setError(friendlyCommError(me)); return }
-    setMessages((data || []) as MessageRow[])
-    void act(gym.id, 'comm_mark_read', { conversation_id: cid }).catch(() => {})
+  // Load LATEST 50 messages first (descending then reversed) with race-condition guard!
+  const loadLatestMessages = useCallback(async (cid: string) => {
+    if (!cid) { setMessages([]); setHasOlder(false); return }
+    setLoadingMsgs(true)
+    try {
+      const db = browser()
+      const { data, error: me } = await db
+        .from('messages')
+        .select('id,conversation_id,sender_id,sender_role,body,created_at,client_key')
+        .eq('conversation_id', cid)
+        .order('created_at', { ascending: false })
+        .limit(MSG_PAGE_SIZE)
+      if (selectedIdRef.current !== cid) return
+      if (me) { setError(friendlyCommError(me)); return }
+      const desc = (data || []) as MessageRow[]
+      const asc = [...desc].reverse().map(m => ({ ...m, _status: 'sent' as const }))
+      setMessages(asc)
+      setHasOlder(desc.length === MSG_PAGE_SIZE)
+      const last = asc[asc.length - 1]
+      if (last) setLastPreview(prev => ({ ...prev, [cid]: last.body }))
+      setUnread(prev => prev[cid] ? { ...prev, [cid]: 0 } : prev)
+      void act(gym.id, 'comm_mark_read', { conversation_id: cid }).catch(() => {})
+    } finally {
+      if (selectedIdRef.current === cid) setLoadingMsgs(false)
+    }
   }, [gym.id])
 
-  useEffect(() => { let ok = true; Promise.resolve().then(() => { if (ok) void loadMessages(selectedId) }); return () => { ok = false } }, [selectedId, loadMessages])
   useEffect(() => {
-    if (!selectedId) return
+    let ok = true
+    Promise.resolve().then(() => { if (ok) void loadLatestMessages(selectedId) })
+    return () => { ok = false }
+  }, [selectedId, loadLatestMessages])
+
+  async function loadOlderMessages() {
+    if (!selectedId || !messages.length || loadingOlder) return
+    const oldest = messages[0].created_at
+    const cid = selectedId
+    setLoadingOlder(true)
+    const el = logRef.current
+    const prevHeight = el?.scrollHeight || 0
+    try {
+      const db = browser()
+      const { data, error: oe } = await db
+        .from('messages')
+        .select('id,conversation_id,sender_id,sender_role,body,created_at,client_key')
+        .eq('conversation_id', cid)
+        .lt('created_at', oldest)
+        .order('created_at', { ascending: false })
+        .limit(MSG_PAGE_SIZE)
+      if (selectedIdRef.current !== cid || oe) return
+      const desc = (data || []) as MessageRow[]
+      const olderAsc = [...desc].reverse()
+      setHasOlder(desc.length === MSG_PAGE_SIZE)
+      setMessages(prev => {
+        const seen = new Set(prev.map(m => m.id))
+        return [...olderAsc.filter(m => !seen.has(m.id)), ...prev]
+      })
+      requestAnimationFrame(() => {
+        if (logRef.current) logRef.current.scrollTop += logRef.current.scrollHeight - prevHeight
+      })
+    } finally {
+      setLoadingOlder(false)
+    }
+  }
+
+  // Gym-scoped Realtime: live messages + unread counts for ALL conversations + new threads!
+  useEffect(() => {
     const db = browser()
     const ch = db
-      .channel(`comm-msg-${selectedId}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${selectedId}` }, () => {
-        void loadMessages(selectedId)
-        void loadList()
+      .channel(`comm-gym-${gym.id}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `gym_id=eq.${gym.id}` }, (payload) => {
+        const incoming = payload.new as MessageRow
+        if (!incoming?.id || !incoming.conversation_id) return
+        const cid = incoming.conversation_id
+        setLastPreview(prev => ({ ...prev, [cid]: incoming.body }))
+        setConvs(prev => prev.map(cv => cv.id === cid ? { ...cv, last_message_at: incoming.created_at, archived_at: null } : cv).sort((a, b) => b.last_message_at.localeCompare(a.last_message_at)))
+        if (cid === selectedIdRef.current) {
+          setMessages(prev => {
+            if (prev.some(m => m.id === incoming.id)) return prev
+            const optIdx = incoming.client_key ? prev.findIndex(m => m.client_key === incoming.client_key && m._status) : -1
+            if (optIdx >= 0) {
+              const copy = [...prev]
+              copy[optIdx] = { ...incoming, _status: 'sent' }
+              return copy
+            }
+            return [...prev, { ...incoming, _status: 'sent' }]
+          })
+          if (incoming.sender_id && incoming.sender_id !== myIdRef.current) {
+            void act(gym.id, 'comm_mark_read', { conversation_id: cid }).catch(() => {})
+          }
+        } else if (incoming.sender_id && incoming.sender_id !== myIdRef.current) {
+          setUnread(prev => ({ ...prev, [cid]: (prev[cid] || 0) + 1 }))
+        }
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'conversations', filter: `gym_id=eq.${gym.id}` }, (payload) => {
+        const row = payload.new as ConversationRow
+        if (!row?.id) return
+        setConvs(prev => prev.some(x => x.id === row.id) ? prev : [row, ...prev])
       })
       .subscribe()
     return () => { void db.removeChannel(ch) }
-  }, [selectedId, loadMessages, loadList])
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages.length])
+  }, [gym.id])
+
+  useEffect(() => {
+    if (!showScrollBtn && !loadingOlder) endRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages.length, showScrollBtn, loadingOlder])
+
+  function onLogScroll() {
+    const el = logRef.current
+    if (!el) return
+    setShowScrollBtn(el.scrollHeight - el.scrollTop - el.clientHeight > 140)
+  }
 
   const memberName = (id: string | null) => id ? (members.find(m => m.id === id)?.full_name || 'Member') : 'Gym team'
   const initials = (name: string) => name.split(' ').map(n => n[0]).filter(Boolean).slice(0, 2).join('').toUpperCase() || 'M'
@@ -156,11 +368,12 @@ export function CommunicationCenter(c: Context) {
     const q = query.trim().toLowerCase()
     return convs.filter(x => {
       if (category !== 'all' && x.category !== category) return false
+      if (unreadOnly && !(unread[x.id] > 0)) return false
       if (q && !x.subject.toLowerCase().includes(q) && !memberName(x.member_id).toLowerCase().includes(q)) return false
       return true
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [convs, category, query, members])
+  }, [convs, category, unreadOnly, unread, query, members])
 
   const filteredContacts = useMemo(() => {
     const q = contactQuery.trim().toLowerCase()
@@ -176,13 +389,15 @@ export function CommunicationCenter(c: Context) {
 
   const activeConv = convs.find(x => x.id === selectedId) || null
   const openRenewalsCount = requests.filter(r => r.status === 'open').length
+  const totalUnreadMessages = Object.values(unread).reduce((sum, n) => sum + (n || 0), 0)
+  const unreadConversations = convs.filter(cv => (unread[cv.id] || 0) > 0).length
+  const totalConversations = showArchived ? convs.length : (inboxSummary.totalConversations || convs.length)
 
   function openMemberChat(m: Member) {
     const existing = existingByMember.get(m.id)
     if (existing) {
-      setSelectedId(existing.id)
       setTab('inbox')
-      setMobileThreadOpen(true)
+      selectConversation(existing.id, true)
       return
     }
     setNewMemberId(m.id)
@@ -192,26 +407,63 @@ export function CommunicationCenter(c: Context) {
     setModal('new')
   }
 
-  async function sendMessage(e: FormEvent) {
-    e.preventDefault()
-    if (!activeConv || !draft.trim() || sending) return
-    setSending(true); setError('')
+  async function dispatchOptimisticMessage(convId: string, bodyText: string, clientKey: string) {
+    const nowIso = new Date().toISOString()
+    const tempId = `opt-${clientKey}`
+    const senderUid = myIdRef.current || myId || 'me'
+    if (selectedIdRef.current === convId) {
+      setMessages(prev => {
+        const existingIdx = prev.findIndex(m => m.client_key === clientKey)
+        if (existingIdx >= 0) {
+          const copy = [...prev]
+          copy[existingIdx] = { ...copy[existingIdx], _status: 'sending', _error: undefined }
+          return copy
+        }
+        return [...prev, { id: tempId, conversation_id: convId, sender_id: senderUid, sender_role: role, body: bodyText, created_at: nowIso, client_key: clientKey, _status: 'sending' }]
+      })
+    }
+    setLastPreview(prev => ({ ...prev, [convId]: bodyText }))
+    setConvs(prev => prev.map(cv => cv.id === convId ? { ...cv, last_message_at: nowIso, archived_at: null } : cv).sort((a, b) => b.last_message_at.localeCompare(a.last_message_at)))
     try {
-      await act(gym.id, 'comm_send_message', { conversation_id: activeConv.id, body: draft.trim(), client_key: crypto.randomUUID() })
-      setDraft('')
-      await loadMessages(activeConv.id)
-      await loadList()
+      const res = await act(gym.id, 'comm_send_message', { conversation_id: convId, body: bodyText, client_key: clientKey })
+      const persistedId = typeof res === 'string' ? res : tempId
+      if (selectedIdRef.current === convId) {
+        setMessages(prev => prev.map(m => m.client_key === clientKey ? { ...m, id: persistedId, _status: 'sent', _error: undefined } : m))
+      }
     } catch (err) {
-      setError(friendlyCommError(err))
-    } finally {
-      setSending(false)
+      const msg = friendlyCommError(err)
+      if (selectedIdRef.current === convId) {
+        setMessages(prev => prev.map(m => m.client_key === clientKey ? { ...m, _status: 'failed', _error: msg } : m))
+      }
+      setError(msg)
+    }
+  }
+
+  async function sendMessage(e?: FormEvent) {
+    e?.preventDefault()
+    const bodyText = draft.trim()
+    if (!activeConv || !bodyText) return
+    const cid = activeConv.id
+    setError('')
+    setDraft('')
+    delete draftsRef.current[cid]
+    setShowScrollBtn(false)
+    composerRef.current?.focus()
+    await dispatchOptimisticMessage(cid, bodyText, crypto.randomUUID())
+  }
+
+  function onComposerKey(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      void sendMessage()
     }
   }
 
   async function createConversation(e: FormEvent) {
     e.preventDefault()
-    if (!newSubject.trim() || !newBody.trim()) return
-    await run(async () => {
+    if (!newSubject.trim() || !newBody.trim() || newBusy) return
+    setNewBusy(true); setError('')
+    try {
       const id = await act(gym.id, 'comm_create_conversation', {
         subject: newSubject.trim(),
         category: newCategory,
@@ -221,18 +473,79 @@ export function CommunicationCenter(c: Context) {
       })
       setModal(''); setNewSubject(''); setNewBody(''); setNewMemberId('')
       setTab('inbox')
-      await loadList()
-      if (typeof id === 'string') { setSelectedId(id); setMobileThreadOpen(true) }
-    }, 'Message sent')
+      await loadList(false)
+      if (typeof id === 'string') selectConversation(id, true)
+      flash('Message sent')
+    } catch (err) {
+      setError(friendlyCommError(err))
+    } finally {
+      setNewBusy(false)
+    }
+  }
+
+  async function archiveOrRestore(convId: string, restore: boolean) {
+    setError('')
+    try {
+      await act(gym.id, restore ? 'comm_restore' : 'comm_archive', { conversation_id: convId })
+      const archivedAt = restore ? null : new Date().toISOString()
+      setConvs(prev => prev.map(cv => cv.id === convId ? { ...cv, archived_at: archivedAt } : cv))
+      flash(restore ? 'Conversation restored' : 'Conversation archived')
+    } catch (err) {
+      setError(friendlyCommError(err))
+    }
   }
 
   async function submitRenewalRequest(e: FormEvent) {
     e.preventDefault()
-    await run(async () => {
+    if (reqBusy) return
+    setReqBusy(true); setError('')
+    try {
       await act(gym.id, 'comm_request_renewal', { plan_id: reqPlanId || undefined, note: reqNote.trim() })
       setModal(''); setReqPlanId(''); setReqNote('')
-      await loadList()
-    }, 'Renewal request submitted (payment confirmation is still required to activate)')
+      await loadList(false)
+      flash('Renewal request submitted (payment confirmation is still required to activate)')
+    } catch (err) {
+      setError(friendlyCommError(err))
+    } finally {
+      setReqBusy(false)
+    }
+  }
+
+  async function resolveRenewal(reqId: string, status: 'acknowledged' | 'completed') {
+    setError('')
+    try {
+      await act(gym.id, 'comm_resolve_renewal_request', { request_id: reqId, status })
+      setRequests(prev => prev.map(r => r.id === reqId ? { ...r, status } : r))
+      flash(status === 'acknowledged' ? 'Request acknowledged' : 'Request marked completed')
+    } catch (err) {
+      setError(friendlyCommError(err))
+    }
+  }
+
+  async function sendContactReminder(memberId: string) {
+    setError('')
+    try {
+      await act(gym.id, 'comm_send_renewal_reminder', { member_id: memberId })
+      flash('Renewal reminder queued')
+    } catch (err) {
+      setError(friendlyCommError(err))
+    }
+  }
+
+  async function postAnnouncement(e: FormEvent) {
+    e.preventDefault()
+    if (!annBody.trim() || annBusy) return
+    setAnnBusy(true); setError('')
+    try {
+      await act(gym.id, annKind, { key: crypto.randomUUID(), message: annBody.trim() })
+      setAnnBody(''); setModal('')
+      await loadList(false)
+      flash('Announcement published and queued for members')
+    } catch (err) {
+      setError(friendlyCommError(err))
+    } finally {
+      setAnnBusy(false)
+    }
   }
 
   return <>
@@ -240,21 +553,26 @@ export function CommunicationCenter(c: Context) {
     <div className="titlebar">
       <div>
         <h1>Communication Center</h1>
-        <p>{isMember ? 'Message your gym team, track renewal requests, and stay updated.' : isTrainer ? 'Private messages with your assigned members.' : 'Unified inbox, member contacts, and renewal requests.'}</p>
+        <p>{isMember ? 'Real-time messages with your gym team, announcements, and renewal requests.' : isTrainer ? 'Private messages with assigned members and gym announcements.' : 'Instant real-time inbox, searchable contacts, announcements, and renewal requests.'}</p>
       </div>
       <div className="actions">
-        <button type="button" className="subtle" onClick={() => void loadList()}><RefreshCw size={15} />Refresh</button>
-        {isDesk && <button className="subtle" onClick={() => go('notifications')}><Bell size={15} />Announcements</button>}
-        {isMember && <button className="subtle" onClick={() => setModal('renewal')}><RefreshCw size={15} />Request renewal</button>}
-        <button className="primary" onClick={() => { setNewMemberId(''); setNewSubject(''); setNewBody(''); setModal('new') }}><Plus size={15} />New message</button>
+        <button type="button" className="subtle" onClick={() => void loadList(true)}><RefreshCw size={15} />Refresh</button>
+        {isDesk && <button type="button" className="subtle" onClick={() => setModal('announcement')}><Megaphone size={15} />Post announcement</button>}
+        {isMember && <button type="button" className="subtle" onClick={() => setModal('renewal')}><RefreshCw size={15} />Request renewal</button>}
+        <button type="button" className="primary" onClick={() => {
+          if (isMember && convs.length > 0) { setTab('inbox'); selectConversation(convs[0].id, true); return }
+          setNewMemberId(''); setNewSubject(''); setNewBody(''); setModal('new')
+        }}><Plus size={15} />New message</button>
       </div>
     </div>
 
-    {error && <div role="alert" className="error"><div className="split" style={{ marginBottom: 0 }}><span>{error}</span><button type="button" className="subtle" onClick={() => void loadList()}>Retry</button></div></div>}
+    {error && <div role="alert" className="error"><div className="split" style={{ marginBottom: 0 }}><span>{error}</span><button type="button" className="subtle" onClick={() => void loadList(true)}>Retry</button></div></div>}
+    {localNotice && <div role="status" className="notice">{localNotice}</div>}
 
     <div className="seg-nav" role="tablist" aria-label="Communication sections">
-      <button role="tab" aria-selected={tab === 'inbox'} className={tab === 'inbox' ? 'active' : ''} onClick={() => { setTab('inbox'); setMobileThreadOpen(false) }}>Inbox ({convs.length})</button>
+      <button role="tab" aria-selected={tab === 'inbox'} className={tab === 'inbox' ? 'active' : ''} onClick={() => { setTab('inbox'); setMobileThreadOpen(false) }}>Inbox ({totalConversations}){unreadConversations > 0 ? ` · ${unreadConversations} unread` : ''}</button>
       {!isMember && <button role="tab" aria-selected={tab === 'contacts'} className={tab === 'contacts' ? 'active' : ''} onClick={() => setTab('contacts')}><Users size={14} />Contacts ({members.length})</button>}
+      <button role="tab" aria-selected={tab === 'announcements'} className={tab === 'announcements' ? 'active' : ''} onClick={() => setTab('announcements')}><Bell size={14} />Announcements ({announcements.length})</button>
       {(isDesk || isMember) && <button role="tab" aria-selected={tab === 'renewals'} className={tab === 'renewals' ? 'active' : ''} onClick={() => setTab('renewals')}>Renewal requests{openRenewalsCount > 0 ? ` (${openRenewalsCount})` : ''}</button>}
     </div>
 
@@ -279,15 +597,29 @@ export function CommunicationCenter(c: Context) {
             <small>{m.member_code}{m.end_date ? ` · Valid through ${formatDate(m.end_date, tz)}` : ''}{cv ? ` · Active thread: ${cv.subject}` : ''}</small>
           </div>
           <div className="actions">
-            <button type="button" className="subtle" onClick={() => run(() => act(gym.id, 'comm_send_renewal_reminder', { member_id: m.id }), 'Renewal reminder queued')}>{isTrainer ? 'Remind Member' : 'Remind'}</button>
+            <button type="button" className="subtle" onClick={() => void sendContactReminder(m.id)}>{isTrainer ? 'Remind Member' : 'Remind'}</button>
             <button type="button" className="primary" onClick={() => openMemberChat(m)}><MessageSquare size={14} />{cv ? 'Open chat' : 'Message'}</button>
           </div>
         </div>
       })}
+    </article> : tab === 'announcements' ? <article>
+      <div className="split">
+        <h2>Gym Announcements</h2>
+        {isDesk && <button type="button" className="primary" onClick={() => setModal('announcement')}><Megaphone size={15} />Post announcement</button>}
+      </div>
+      {announcements.length === 0 ? <Empty>No announcements posted yet.</Empty> : announcements.map(a => (
+        <div className="record" key={a.broadcast_key}>
+          <div>
+            <b>{a.kind === 'closure' ? 'Gym closure notice' : 'Gym announcement'}</b> <span className="pill">{a.recipients} {a.recipients === 1 ? 'recipient' : 'recipients'}</span>
+            <small>{formatDateTime(a.created_at, tz)}</small>
+            <p className="comm-ann-body">{a.message}</p>
+          </div>
+        </div>
+      ))}
     </article> : tab === 'renewals' ? <article>
       <div className="split">
         <h2>Renewal requests</h2>
-        {isMember && <button className="primary" onClick={() => setModal('renewal')}>Request renewal</button>}
+        {isMember && <button type="button" className="primary" onClick={() => setModal('renewal')}>Request renewal</button>}
       </div>
       {requests.length === 0 ? <Empty>No renewal requests yet.</Empty> : requests.map(r => (
         <div className="record" key={r.id}>
@@ -296,18 +628,18 @@ export function CommunicationCenter(c: Context) {
             <small>{formatDateTime(r.created_at, tz)}{r.note ? ` · ${r.note}` : ''}</small>
           </div>
           {isDesk && r.status === 'open' && <div className="actions">
-            <button className="subtle" onClick={() => run(async () => { await act(gym.id, 'comm_resolve_renewal_request', { request_id: r.id, status: 'acknowledged' }); await loadList() }, 'Request acknowledged')}>Acknowledge</button>
-            <button className="primary" onClick={() => go('payments', r.member_id)}>Record payment</button>
+            <button type="button" className="subtle" onClick={() => void resolveRenewal(r.id, 'acknowledged')}>Acknowledge</button>
+            <button type="button" className="primary" onClick={() => go('payments', r.member_id)}>Record payment</button>
           </div>}
           {isDesk && r.status === 'acknowledged' && <div className="actions">
-            <button className="primary" onClick={() => go('payments', r.member_id)}>Record payment</button>
-            <button className="subtle" onClick={() => run(async () => { await act(gym.id, 'comm_resolve_renewal_request', { request_id: r.id, status: 'completed' }); await loadList() }, 'Request marked completed')}>Mark completed</button>
+            <button type="button" className="primary" onClick={() => go('payments', r.member_id)}>Record payment</button>
+            <button type="button" className="subtle" onClick={() => void resolveRenewal(r.id, 'completed')}>Mark completed</button>
           </div>}
         </div>
       ))}
-    </article> : <div className={'sim-layout' + (mobileThreadOpen ? ' thread-open' : '')}>
-      <div className="sim-list" role="region" aria-label="Conversations">
-        <div className="filters" style={{ marginBottom: 8 }}>
+    </article> : <div className={'go-chat-shell' + (mobileThreadOpen ? ' is-thread-open' : '')}>
+      <div className="go-chat-sidebar" role="region" aria-label="Conversations">
+        <div className="go-chat-search">
           <label><Search size={14} /><input aria-label="Search conversations" placeholder="Search subject or member…" value={query} onChange={e => setQuery(e.target.value)} /></label>
           <select aria-label="Filter category" value={category} onChange={e => setCategory(e.target.value)}>
             <option value="all">All categories</option>
@@ -317,46 +649,81 @@ export function CommunicationCenter(c: Context) {
             <option value="renewal">Renewal</option>
             <option value="payment">Payment</option>
           </select>
+          <div className="comm-toggles">
+            <label className="inline-check"><input type="checkbox" checked={unreadOnly} onChange={e => setUnreadOnly(e.target.checked)} />Unread ({unreadConversations})</label>
+            {isDesk && <label className="inline-check"><input type="checkbox" checked={showArchived} onChange={e => setShowArchived(e.target.checked)} />Archived</label>}
+            {totalUnreadMessages > 0 && <small className="sub">{totalUnreadMessages} unread {totalUnreadMessages === 1 ? 'msg' : 'msgs'}</small>}
+          </div>
         </div>
-        {isDesk && <label className="inline-check" style={{ marginBottom: 8 }}><input type="checkbox" checked={showArchived} onChange={e => setShowArchived(e.target.checked)} />Show archived</label>}
-        {filteredConvs.length === 0 ? <Empty>No conversations yet.{!isMember ? ' Open Contacts to message a member.' : ''}</Empty> : filteredConvs.map(cv => {
-          const uc = unread[cv.id] || 0
-          return <button key={cv.id} type="button" className={'sim-member' + (cv.id === selectedId ? ' selected' : '')} onClick={() => { setSelectedId(cv.id); setMobileThreadOpen(true) }}>
-            <span><b>{cv.subject}</b><small>{memberName(cv.member_id)} · {cv.category} · {formatDate(cv.last_message_at, tz)}</small></span>
-            {cv.archived_at ? <Pill value="archived" /> : uc > 0 ? <span className="badge-count" aria-label={`${uc} unread`}>{uc}</span> : null}
-          </button>
-        })}
+        <div className="go-chat-list">
+          {filteredConvs.length === 0 ? <Empty>No conversations match.{!isMember ? ' Open Contacts to start a chat.' : ''}</Empty> : filteredConvs.map(cv => {
+            const uc = unread[cv.id] || 0
+            const preview = lastPreview[cv.id]
+            const displayName = memberName(cv.member_id)
+            return <button key={cv.id} type="button" className={'go-chat-row' + (cv.id === selectedId ? ' is-selected' : '')} onClick={() => selectConversation(cv.id, true)}>
+              <span className="avatar" aria-hidden="true">{initials(displayName)}</span>
+              <span className="go-chat-row-body">
+                <span className="go-chat-row-top">
+                  <b>{cv.member_id ? displayName : cv.subject}</b>
+                  <small>{dateGroupLabel(cv.last_message_at, tz) === 'Today' ? shortTime(cv.last_message_at, tz) : formatDate(cv.last_message_at, tz).slice(0, 5)}</small>
+                </span>
+                <span className="go-chat-row-bottom">
+                  <small>{preview ? preview.slice(0, 48) : cv.subject}</small>
+                  {cv.archived_at ? <Pill value="archived" /> : uc > 0 ? <span className="go-unread-pill" aria-label={`${uc} unread`}>{uc}</span> : null}
+                </span>
+              </span>
+            </button>
+          })}
+        </div>
       </div>
 
-      <article className="sim-chat">
+      <div className="go-chat-pane" role="region" aria-label="Conversation">
         {!activeConv ? <Empty>Select a conversation or open Contacts to start a message.</Empty> : <>
-          <div className="sim-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="go-chat-header">
+            <div className="go-chat-header-id">
               <button type="button" className="iconbtn mobile" aria-label="Back to inbox" onClick={() => setMobileThreadOpen(false)}><ArrowLeft size={16} /></button>
-              <div>
-                <b>{activeConv.subject}</b>
-                <small>{memberName(activeConv.member_id)} · {activeConv.category}</small>
+              <span className="avatar" aria-hidden="true">{initials(memberName(activeConv.member_id))}</span>
+              <div style={{ minWidth: 0 }}>
+                <b>{activeConv.member_id ? memberName(activeConv.member_id) : activeConv.subject}</b>
+                <small>{activeConv.member_id ? activeConv.subject : 'Gym team'} · {activeConv.category}</small>
               </div>
             </div>
-            {isDesk && !activeConv.archived_at && <button type="button" className="subtle" onClick={() => run(async () => { await act(gym.id, 'comm_archive', { conversation_id: activeConv.id }); await loadList() }, 'Conversation archived')}><Archive size={14} />Archive</button>}
-            {isDesk && activeConv.archived_at && <button type="button" className="subtle" onClick={() => run(async () => { await act(gym.id, 'comm_restore', { conversation_id: activeConv.id }); await loadList() }, 'Conversation restored')}>Restore</button>}
+            {isDesk && !activeConv.archived_at && <button type="button" className="subtle" onClick={() => void archiveOrRestore(activeConv.id, false)}><Archive size={14} />Archive</button>}
+            {isDesk && activeConv.archived_at && <button type="button" className="subtle" onClick={() => void archiveOrRestore(activeConv.id, true)}>Restore</button>}
           </div>
-          <div className="sim-messages" role="log" aria-live="polite">
-            {messages.length === 0 ? <Empty>No messages in this thread yet.</Empty> : messages.map(m => (
-              <div key={m.id} className={'sim-bubble ' + (m.sender_role === role ? 'inbound' : 'outbound')}>
-                <small className="sim-sender">{m.sender_role}</small>
-                <div className="sim-body">{m.body}</div>
-                <div className="sim-meta"><span>{formatDateTime(m.created_at, tz)}</span></div>
-              </div>
-            ))}
+
+          <div className="go-chat-log" role="log" aria-live="polite" ref={logRef} onScroll={onLogScroll}>
+            {hasOlder && <button type="button" className="subtle go-load-older" disabled={loadingOlder} onClick={() => void loadOlderMessages()}><ChevronUp size={14} />{loadingOlder ? 'Loading…' : 'Load older messages'}</button>}
+            {loadingMsgs && messages.length === 0 ? <Skeleton rows={3} label="Loading messages…" /> : messages.length === 0 ? <Empty>No messages in this thread yet.</Empty> : messages.map((m, idx) => {
+              const prevDay = idx > 0 ? dateGroupLabel(messages[idx - 1].created_at, tz) : ''
+              const currDay = dateGroupLabel(m.created_at, tz)
+              const showSep = currDay !== prevDay
+              const isMine = myId ? m.sender_id === myId : m.sender_role === role
+              const prevSameSender = idx > 0 && !showSep && messages[idx - 1].sender_id === m.sender_id
+              return <Fragment key={m.client_key || m.id}>
+                {showSep && <div className="comm-date-sep"><span>{currDay}</span></div>}
+                <div className={'go-bubble ' + (isMine ? 'is-mine' : 'is-theirs') + (prevSameSender ? ' is-grouped' : '') + (m._status === 'failed' ? ' is-failed' : '')}>
+                  {!isMine && !prevSameSender && <small className="go-bubble-sender">{m.sender_role}</small>}
+                  <div className="go-bubble-text">{m.body}</div>
+                  <div className="go-bubble-meta">
+                    <span>{shortTime(m.created_at, tz)}</span>
+                    {isMine && m._status === 'sending' && <span className="comm-msg-state"><Clock size={11} />Sending…</span>}
+                    {isMine && m._status === 'sent' && <span className="comm-msg-state"><Check size={11} />Sent</span>}
+                    {m._status === 'failed' && <span className="comm-msg-state"><AlertCircle size={11} />Failed <button type="button" className="textbtn" onClick={() => m.client_key && void dispatchOptimisticMessage(m.conversation_id, m.body, m.client_key)}>Retry</button></span>}
+                  </div>
+                </div>
+              </Fragment>
+            })}
             <div ref={endRef} />
           </div>
-          <form className="sim-composer" onSubmit={sendMessage}>
-            <input aria-label="Message reply" placeholder="Write a message…" value={draft} onChange={e => setDraft(e.target.value)} maxLength={2000} />
-            <button className="primary" disabled={sending || !draft.trim()}><Send size={15} />Send</button>
+
+          {showScrollBtn && <button type="button" className="subtle comm-scroll-btn" onClick={() => { setShowScrollBtn(false); endRef.current?.scrollIntoView({ behavior: 'smooth' }) }}><ArrowDown size={14} />Latest</button>}
+          <form className="go-chat-composer" onSubmit={sendMessage}>
+            <textarea ref={composerRef} className="comm-textarea" rows={1} aria-label="Message reply" placeholder="Write a message…" value={draft} onChange={e => { setDraft(e.target.value); if (selectedIdRef.current) draftsRef.current[selectedIdRef.current] = e.target.value }} onKeyDown={onComposerKey} maxLength={2000} />
+            <button type="submit" className="primary" disabled={!draft.trim()}><Send size={15} />Send</button>
           </form>
         </>}
-      </article>
+      </div>
     </div>}
 
     {modal === 'new' && <Modal title="New message" close={() => setModal('')}>
@@ -378,7 +745,20 @@ export function CommunicationCenter(c: Context) {
         </label>}
         <label>Subject<input required maxLength={160} value={newSubject} onChange={e => setNewSubject(e.target.value)} placeholder="e.g. Renewal question or workout check-in" /></label>
         <label>Message<textarea required maxLength={2000} rows={4} value={newBody} onChange={e => setNewBody(e.target.value)} placeholder="Write your message…" /></label>
-        <button className="primary" type="submit">Send message</button>
+        <button className="primary" type="submit" disabled={newBusy}>{newBusy ? 'Sending…' : 'Send message'}</button>
+      </form>
+    </Modal>}
+
+    {modal === 'announcement' && <Modal title="Post gym announcement" close={() => setModal('')}>
+      <form className="fields" onSubmit={postAnnouncement}>
+        <label>Update category
+          <select value={annKind} onChange={e => setAnnKind(e.target.value as 'announcement' | 'closure')}>
+            <option value="announcement">Gym announcement</option>
+            <option value="closure">Gym closure notice</option>
+          </select>
+        </label>
+        <label>Message for members<textarea required maxLength={500} rows={4} value={annBody} onChange={e => setAnnBody(e.target.value)} placeholder="Share an update with your gym members…" /></label>
+        <button className="primary" type="submit" disabled={annBusy}>{annBusy ? 'Publishing…' : 'Publish announcement'}</button>
       </form>
     </Modal>}
 
@@ -392,7 +772,7 @@ export function CommunicationCenter(c: Context) {
           </select>
         </label>
         <label>Note (optional)<textarea maxLength={500} rows={3} value={reqNote} onChange={e => setReqNote(e.target.value)} placeholder="Preferred start date or payment question" /></label>
-        <button className="primary" type="submit">Submit renewal request</button>
+        <button className="primary" type="submit" disabled={reqBusy}>{reqBusy ? 'Submitting…' : 'Submit renewal request'}</button>
       </form>
     </Modal>}
   </>

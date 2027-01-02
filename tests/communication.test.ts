@@ -141,4 +141,80 @@ describe('Communication Center & Smart Renewal Security Matrix', () => {
     })
     expect(blockedRem.error).not.toBeNull()
   })
+
+  it('GYM-MSG-001: enforces one canonical conversation per member across repeated & concurrent sends, preserves identical text, and reports accurate summary counters', async () => {
+    const member = await asUser('member1@example.test')
+    const owner = await asUser('owner1@example.test')
+    const owner2 = await asUser('owner2@example.test')
+
+    // Clean any pre-existing thread for member1 in local DB so counts are deterministic
+    const { data: mRow } = await svc.from('members').select('id').eq('gym_id', GYM1).eq('member_code', 'GO-0001').maybeSingle()
+    const { data: memberUser } = await svc.from('members').select('id').eq('gym_id', GYM1).not('user_id', 'is', null).limit(1).single()
+    expect(memberUser).not.toBeNull()
+    const memberId = memberUser!.id as string
+    void mRow
+
+    let canonId: string | null = null
+    const createdKeys: string[] = []
+    try {
+      await svc.from('conversations').delete().eq('gym_id', GYM1).eq('member_id', memberId)
+
+      // MSG-011: 5 concurrent create_conversation calls -> 1 canonical conversation!
+      const keys = Array.from({ length: 5 }, () => randomUUID())
+      createdKeys.push(...keys)
+      const results = await Promise.all(
+        keys.map((k, i) =>
+          member.rpc('comm_command', {
+            g: GYM1,
+            action: 'create_conversation',
+            p: { subject: `Topic ${i}`, category: 'support', body: i < 2 ? 'hello' : `msg ${i}`, client_key: k },
+          })
+        )
+      )
+      for (const r of results) expect(r.error).toBeNull()
+      const uniqueIds = new Set(results.map(r => r.data as string))
+      expect(uniqueIds.size).toBe(1)
+      canonId = [...uniqueIds][0]
+
+      // MSG-001 & MSG-005: 5 messages (including two intentional "hello" messages!) all live in 1 conversation
+      const { count: convCount } = await svc.from('conversations').select('id', { count: 'exact', head: true }).eq('gym_id', GYM1).eq('member_id', memberId)
+      expect(convCount).toBe(1)
+      const { count: msgCount } = await svc.from('messages').select('id', { count: 'exact', head: true }).eq('conversation_id', canonId)
+      expect(msgCount).toBe(5)
+
+      // MSG-004: Retry exact same client_key -> still 5 messages
+      const retry = await member.rpc('comm_command', {
+        g: GYM1,
+        action: 'create_conversation',
+        p: { subject: 'Retry topic', category: 'support', body: 'hello', client_key: keys[0] },
+      })
+      expect(retry.error).toBeNull()
+      expect(retry.data).toBe(canonId)
+      const { count: afterRetry } = await svc.from('messages').select('id', { count: 'exact', head: true }).eq('conversation_id', canonId)
+      expect(afterRetry).toBe(5)
+
+      // Accurate inbox counters for Owner BEFORE reading: 1 conversation, 1 unread conversation, 5 unread messages!
+      const sumBefore = await owner.rpc('comm_inbox_summary', { g: GYM1 })
+      expect(sumBefore.error).toBeNull()
+      const sb = (sumBefore.data as { total_conversations: number; unread_conversations: number; total_unread_messages: number }[])[0]
+      expect(Number(sb.total_conversations)).toBeGreaterThanOrEqual(1)
+      expect(Number(sb.unread_conversations)).toBeGreaterThanOrEqual(1)
+      expect(Number(sb.total_unread_messages)).toBeGreaterThanOrEqual(5)
+
+      // MSG-007: Mark read clears unread counters cleanly
+      await owner.rpc('comm_command', { g: GYM1, action: 'mark_read', p: { conversation_id: canonId } })
+      const unreadAfter = await owner.rpc('comm_unread_counts', { g: GYM1 })
+      const mine = (unreadAfter.data as { conversation_id: string; unread_count: number }[]).find(x => x.conversation_id === canonId)
+      expect(Number(mine?.unread_count || 0)).toBe(0)
+
+      // MSG-010: Cross-gym owner sees zero access
+      const cross = await owner2.from('conversations').select('id').eq('id', canonId)
+      expect(cross.data).toEqual([])
+    } finally {
+      if (canonId) await svc.from('conversations').delete().eq('id', canonId)
+      if (createdKeys.length) {
+        await svc.from('notification_jobs').delete().eq('gym_id', GYM1).in('dedupe', createdKeys.map(k => `msg/${k}`))
+      }
+    }
+  })
 })

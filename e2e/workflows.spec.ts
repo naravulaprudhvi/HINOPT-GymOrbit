@@ -51,6 +51,22 @@ test('mobile member logs partial workout progress and views attendance calendar'
  await page.getByLabel('Open navigation').click()
  await page.getByRole('button',{name:'Training plans',exact:true}).click()
  await expect(page.getByRole('heading',{name:'My workout & diet'})).toBeVisible()
+ // Switch to Monday workout day to verify singular/plural label, Live Workout Mode, set tracking & DONE column fit
+ await page.getByRole('tab',{name:/^Mon/}).click()
+ const startBtn=page.getByRole('button',{name:/Start workout|Resume workout|Review workout/})
+ if(await startBtn.isVisible().catch(()=>false)){
+  await expect(page.locator('.wk-today-hero')).toContainText(/1 exercise\b|[2-9]\d* exercises\b/)
+  await startBtn.click()
+  await expect(page.getByRole('button',{name:'← Overview'})).toBeVisible()
+  const doneHeaderVisible=await page.evaluate(()=>{
+   const th=[...document.querySelectorAll('.set-table th')].find(x=>/done/i.test(x.textContent||''))
+   if(!th)return false
+   const tr=th.getBoundingClientRect()
+   return tr.right<=window.innerWidth+1
+  })
+  expect(doneHeaderVisible).toBe(true)
+  await page.getByRole('button',{name:'← Overview'}).click()
+ }
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
 })
 

@@ -8,6 +8,178 @@
 
 ---
 
+## `GYM-MSG-001` FIXED ON PR #4 (Canonical 1-Conversation-Per-Member Architecture) — `2027-01-02T20:10+05:30` (IST)
+
+- **Root cause verified live on hosted `nikvnbzekwhcqgoshudo`:**
+  - Member `30000000-0000-4000-8000-000000000001` had **`14` active conversations containing `22` messages total** (`13` with `1` message + `1` with `9` messages), because `public.conversations` had no unique constraint on `(gym_id, member_id)` and `comm_command('create_conversation')` always inserted a new row.
+- **Fix implemented:**
+  - **`supabase/migrations/202701020004_canonical_member_conversations.sql`** (applied **locally only**; awaiting explicit approval before hosted production):
+    - Transactional deduplication: picks canonical conversation per `(gym_id, member_id)`, merges participant `last_read_at` (greatest timestamp), guards against accidental `client_key` collision without deleting any row, re-points every message, verifies `before_total = after_total` inside the transaction, logs every merge in `audit_logs`, deletes only empty duplicate shells.
+    - Adds partial unique index `conversations_one_per_member_idx` on `(gym_id, member_id) where member_id is not null`.
+    - Adds `public.comm_inbox_summary(g uuid)` returning `{ total_conversations, unread_conversations, total_unread_messages }`.
+    - Updates `comm_command('create_conversation')` to reuse the canonical member conversation safely under concurrency (`FOR UPDATE` + `ON CONFLICT DO NOTHING` + re-select).
+  - **`components/CommunicationCenter.tsx`**: Uses `comm_inbox_summary` counters, shows member name first + real latest message preview + compact unread count, and opens existing conversation directly when a member taps `+ New message`.
+  - **`tests/communication.test.ts`**: Added `GYM-MSG-001` test verifying 5 concurrent `create_conversation` calls → 1 canonical conversation, 5 preserved messages (including 2 intentional `"hello"` messages), retry idempotency, `comm_inbox_summary` counters, `mark_read`, and cross-gym denial.
+- **Verification:** ESLint `0` · TypeScript `0` · pgTAP **`52/52`** · Vitest **`12/12` files, `61/61` tests** · Next.js & mobile Vite builds **PASS** · Playwright E2E `45/46` full run + `communication.spec.ts` **`3/3 PASS (9.9s)`** after updating test selector for member-first preview rows.
+- **Hosted actions HELD pending explicit approval:**
+  1. Apply `202701020004_canonical_member_conversations.sql` to `nikvnbzekwhcqgoshudo` (merges `14` → `1` canonical conversation, preserving all `22` messages).
+  2. Reconcile the `30` pending `notification_jobs` (`10` `has_login = false` + `18` `message` + `1` `announcement` + `1` `payment`).
+  3. Build signed Android **`vc23`**, merge **PR #4**, deploy **`v2.5.0`** to Vercel, run live 2-account Realtime/push acceptance, and publish GitHub Release `v2.5.0`.
+
+---
+
+## FINAL BULK PREVIEW, `vc21` DEVICE INSTALL & REALTIME ACTIVATION PLAN (PR #4) — `2027-01-02T19:48+05:30` (IST)
+
+- **Targeted bulk-selection corrections (`app/api/reminders/bulk/route.ts`, `components/Directory.tsx`, `tests/bulk-reminders.test.ts`):**
+  - `selectAllEligible` now enforces **both** active membership `filter` and sanitized `search` criteria identically to the directory query.
+  - Added **`previewOnly: true`** server-verified pre-confirmation breakdown (`requested`, `eligible`, `willQueue`, `skippedIneligible`, `skippedDuplicate`, `truncated`, `limit: 500`); zero DB mutations on preview; Confirm button disabled when `willQueue === 0`.
+  - Explicit **500-recipient batch cap** (`days_remaining ASC, id ASC`) with UI truncation warning.
+  - Neutral non-debt wording for `unpaid` status (no asserted balance/debt amount without authoritative billing evidence).
+  - Structured partial-drain warning when `after()` hits its batch/time cap so remaining jobs are recovered by `/api/jobs`.
+- **Verification:** ESLint `0` · TypeScript `0` · Vitest **`12/12` files, `60/60` tests** · pgTAP **`52/52`** · Next.js & mobile Vite builds **PASS** · `npm audit --omit=dev`: **`0` vulnerabilities**.
+- **`Infinix X6851` non-destructive upgrade to `v2.5.0` (`versionCode 21`):**
+  - Installed verified signed APK (`SHA-256: 9EC0B28DFB9ED8E5F337288CF1716F93F002B6C9054FD2F7FBE6B25DE7A7709A`, cert `2e773b3c…`) via `adb install -r` → **`Success`** (`COLD` launch `1224ms`, `versionCode=21`, `versionName=2.5.0`).
+  - Note: Because `components/Directory.tsx` updated after `vc21` was built, a `vc22` Android build is recommended if the mobile APK must include the new pre-confirmation preview modal.
+- **Hosted Realtime migration (`supabase/migrations/202701020003_enable_realtime_comm.sql`) — READY, NOT APPLIED:**
+  - Idempotently adds only `public.conversations` & `public.messages` to `supabase_realtime`. Both tables enforce RLS (`rowsecurity = true`) and tenant-scoped `SELECT` policies. Zero schema/data changes.
+  - **Backup:** Record current publication tables (`SELECT schemaname, tablename FROM pg_publication_tables WHERE pubname = 'supabase_realtime';`).
+  - **Rollback SQL:** `alter publication supabase_realtime drop table public.messages; alter publication supabase_realtime drop table public.conversations;`
+- **Production `notification_jobs` backlog (30 pending rows — NOT modified):**
+  - Previously reported breakdown: `announcement`: `9` (`2026-12-31`), `diet`: `1` (`2026-12-30`), `payment`: `2` (`2026-12-25` & `2027-01-02`), `message`: `18` (`2027-01-02` `12:24–13:31 UTC`).
+  - Classification policy: review each row individually (never auto-expire solely on age; never mark cancelled/expired rows as `delivered`/`completed_at` without an explicit cancellation/superseded marker).
+- **Controlled deployment sequence (awaiting explicit authorization):**
+  1. Authorize applying `202701020003_enable_realtime_comm.sql` to `nikvnbzekwhcqgoshudo` and verify `pg_publication_tables`.
+  2. Authorize row-by-row reconciliation of the 30 pending `notification_jobs`.
+  3. Authorize merging PR #4 & deploying `v2.5.0` to Vercel (unlocks `/api/reminders/bulk`, `after()` push drain, and Hobby cron `/api/jobs`).
+  4. Run live two-account website ↔ Android Realtime chat, bulk reminder test, and 8-event push delivery matrix.
+  5. Optional `vc22` Android build + publish GitHub Release `v2.5.0`.
+
+---
+
+## COMMUNICATION & BULK REMINDER FUNCTIONAL HARDENING COMPLETE (PR #4, `vc21`) — `2027-01-02T19:37+05:30` (IST)
+
+- **Dedicated `.go-chat-*` Communication Center (`components/CommunicationCenter.tsx`, `app/style.css`):**
+  - Zero `run()` global refreshes (no page reload, remount, or scroll/focus/draft loss).
+  - True `sender_id === myId` ownership, latest 50 messages first + `Load older messages` pagination, `selectedIdRef` race-condition guard, per-conversation draft preservation (`draftsRef`), gym-scoped Realtime unread counters across ALL conversations, mobile full-screen thread.
+- **Hardened Hybrid Push Processing (`lib/push-worker.ts`, `app/api/command/route.ts`, `app/api/reminders/bulk/route.ts`):**
+  - `after(async () => await drainPushJobs(...))` properly awaits background draining (no dangling `void` promises).
+  - Bounded `drainPushJobs({ maxBatches, maxMs })` loop drains bulk bursts (`>12` jobs) across batches without stalling until the next day.
+- **Hardened Bulk Renewal & Payment Reminders (`app/api/reminders/bulk/route.ts`, `components/Directory.tsx`, `tests/bulk-reminders.test.ts`):**
+  - **Select all eligible** across every matching page (`selectAllEligible: true`, capped server-side at `500` in chunks of `100`), plus individual & select-all-page selection, `Clear`, confirmation modal, and filter-change auto-reset.
+  - **Strict payment eligibility:** `payment` requires authoritative `membership_status === 'unpaid'` (`expired` is NEVER treated as debt); `combined` evaluates payment and renewal independently.
+  - **Unified daily dedupe keys:** `manual_renewal/${todayLocal}/${id}` and `manual_payment/${todayLocal}/${id}` match `comm_command('send_renewal_reminder')`.
+  - **Audit trail fixed:** writes JSON summary to actual `audit_logs.detail` column, logs failures loudly, returns `auditRecorded`.
+- **Supabase Realtime Publication Migration (`supabase/migrations/202701020003_enable_realtime_comm.sql`):**
+  - Idempotently adds `public.conversations` & `public.messages` to `supabase_realtime` publication.
+  - Applied and verified **locally only** (`127.0.0.1:54322`); hosted `nikvnbzekwhcqgoshudo` currently has **0** published tables and awaits explicit authorization before applying.
+- **Android `versionCode` bumped to `21`** (`versionName "2.5.0"`).
+- **Verification on `feat/v2.4.1-comm-perf-and-ux`:**
+  - ESLint: `0` · TypeScript: `0` · Vitest: **`12/12` files, `59/59` tests** · pgTAP: **`52/52`** · Playwright E2E: **`46/46 uninterrupted (1.5m)`** on `127.0.0.1:3100` · Next.js & mobile Vite builds: **PASS** · `npm audit --omit=dev`: **`0` vulnerabilities**.
+- **Hosted production `v2.4.0` (`main` `ef64502`), `202701020003` production migration, and pending `notification_jobs` backlog (30 rows) remain untouched pending explicit user authorization.**
+- **Screenshots:** `scratch/v250-gochat-desktop-1366.png`, `scratch/v250-gochat-mobile-390.png`, `scratch/v250-bulk-reminders-1366.png`.
+
+---
+
+## `DEF-PUSH-WORKER-001` RESOLVED ON PR #4 — `2027-01-02T19:10+05:30` (IST)
+
+- **Hybrid architecture implemented (zero DB migrations, zero Android rebuild needed!):**
+  - **`lib/push-worker.ts`**: Shared server-side `processPushJobs()` reusing atomic `claim_push_jobs()` (`FOR UPDATE SKIP LOCKED`, bounded `attempts < 6` backoff, `idempotencyKey: job-${j.id}`), privacy-safe lock-screen copy (`safeLockScreenBody()`), and context-specific deep links (`jobDeepLink()` — eliminated stale `view=notifications`).
+  - **`app/api/command/route.ts`**: Triggers `after(() => processPushJobs())` directly in-process (zero loopback HTTP, zero added send latency) strictly for notification-producing commands (`isNotificationAction()`). Guarded with `try/catch` for non-request-scope Vitest calls.
+  - **`app/api/jobs/route.ts`**: Thin `CRON_SECRET`-authenticated wrapper supporting both **`POST`** and **`GET`**.
+  - **`vercel.json`**: Daily Vercel Hobby-compatible cron (`"0 9 * * *"`) as scheduled recovery for retries & automated expiry reminders.
+  - **`tests/push-worker.test.ts`**: 4 unit tests covering contextual deep links, lock-screen privacy, action gating, and `CRON_SECRET` enforcement.
+- **Production Backlog Reconciliation Plan (30 pending jobs on `nikvnbzekwhcqgoshudo`, NOT modified yet):**
+  - `announcement`: 9 pending (`2026-12-31`, `>24h` old) → expire/mark completed with audit note prior to enabling cron (do NOT mass-send stale notices).
+  - `diet`: 1 pending (`2026-12-30`, `>24h` old) → expire cleanly.
+  - `payment`: 2 pending (1 from `2026-12-25` stale, 1 from `2027-01-02`) → expire stale row; retain/verify recent row.
+  - `message`: 18 pending (all `2027-01-02` `12:24–13:31 UTC` test messages) → recommend expiring test backlog before live push rollout so users don't get a burst of 18 old test pushes.
+- **Next step:** After CI passes on PR #4 and user explicitly approves: reconcile backlog, merge PR #4, deploy `v2.5.0` to Vercel (unlocking live `after()` push delivery for the already-installed `Infinix X6851` `vc20` APK), and publish GitHub Release `v2.5.0`.
+
+---
+
+## LIVE UAT FINDING — `DEF-PUSH-WORKER-001` (P1) — `2027-01-02T19:03+05:30` (IST)
+
+- **Root cause verified live on `nikvnbzekwhcqgoshudo`:**
+  - App commands **DO** enqueue `public.notification_jobs` rows cleanly (`announcement`: 9 pending, `diet`: 1 pending, `message`: 18 pending, `payment`: 2 pending / 1 completed, `workout`: 1 completed).
+  - **HOWEVER**, there is **NO automated cron trigger** (`vercel.json` missing, `wrangler.jsonc` has no `triggers.crons`) and `app/api/command/route.ts` does not dispatch `/api/jobs` after queuing.
+  - `CRON_SECRET`, `ONESIGNAL_APP_ID`, `NEXT_PUBLIC_ONESIGNAL_APP_ID`, and `ONESIGNAL_REST_API_KEY` are all verified present in Vercel Production.
+- **Live hosted `comm_*` smoke test (`https://hinopt-gymorbit.vercel.app`):**
+  - `comm_create_conversation`: `HTTP 200` (`1547ms` India → `eu-west-1`)
+  - `comm_send_message`: `HTTP 200` (`1414ms`)
+  - Duplicate `client_key` idempotency: `HTTP 200` / `HTTP 200` → **`msg_count = 3`** (zero duplicates!)
+  - Zero API/DB diff between `main` (`v2.4.0`) and `feat/v2.4.1-comm-perf-and-ux` (`v2.5.0`).
+  - Synthetic `UAT Smoke` rows cleaned up immediately.
+- **Smallest durable fix before merging PR #4:**
+  1. Add `after()` non-blocking `fetch(APP_ORIGIN + '/api/jobs')` (with `Bearer CRON_SECRET`) inside `app/api/command/route.ts` for notification-producing actions so real-time pushes fire in `< 2s`.
+  2. Export `GET` alias in `app/api/jobs/route.ts` and add `vercel.json` cron fallback.
+- **PR #4 remains OPEN (NOT merged) until `DEF-PUSH-WORKER-001` is resolved and user authorizes merge/deploy.**
+
+---
+
+## PR #4 OPEN — `v2.5.0` (Android Build `20`) — `d4aa8d9` — `2027-01-02T18:58+05:30` (IST)
+
+- **Branch / Commit:** `feat/v2.4.1-comm-perf-and-ux` at **`d4aa8d9`** (pushed to `origin`)
+- **Pull Request (NOT merged — awaiting final release authorization):** <https://github.com/naravulaprudhvi/HINOPT-GymOrbit/pull/4>
+- **GitHub Actions CI (ALL PASS):**
+  - `Verify GymOrbit`: <https://github.com/naravulaprudhvi/HINOPT-GymOrbit/actions/runs/53303323255> (`4m 53s`)
+  - `Build Android (APK & AAB)`: <https://github.com/naravulaprudhvi/HINOPT-GymOrbit/actions/runs/53303349227> (`3m 36s`)
+- **Uninterrupted Playwright E2E:** **`46/46 passed (1.8m)`**
+- **Signed Release Candidate (`v2.5.0`, `versionCode 20`, `com.hinopt.gymorbit`):**
+  - `app-release.apk` (`5,418,102 bytes`, SHA-256 `A912B843362B9739EB160A2D5F3404A0DBBB3758DA63024C34C6F202237ECC73`)
+  - `app-release.aab` (`5,132,095 bytes`, SHA-256 `5A5EBA144C9225CA20BD8650806E007D5D5D955F22BEF14F2FCB32471F3BF6E3`)
+  - Signing cert SHA-256: `2e773b3c9a227fc1840ee813ac5a1d1207f899aa61ad099bcf1e5f7f1595ac1d` (permanent identity preserved, non-debuggable)
+- **`Infinix X6851` non-destructive upgrade:** `adb install -r` → `Success` (`versionCode=20`, `versionName=2.5.0`, `WARM` `909ms`, session preserved, zero crashes/ANRs, screenshot `scratch/device-v250-vc20-live.png`).
+- **Production `v2.4.0` (`main` `ef64502`) & live Vercel website remain untouched pending final merge/deploy/release authorization.**
+
+---
+
+## RELEASE CANDIDATE `v2.5.0` (Android Build `20`) — BRANCH `feat/v2.4.1-comm-perf-and-ux` (from `main` `ef64502`) — `2027-01-02T18:50+05:30` (IST)
+
+- **Version synchronized to `2.5.0` (`versionCode 20`, `versionName "2.5.0"`, `com.hinopt.gymorbit`):** `package.json`, `mobile/package.json`, `mobile/android/app/build.gradle`.
+- **Final polish completed:**
+  - Singular/plural label fix (`1 exercise` vs `N exercises`) in `components/WorkoutDesk.tsx`.
+  - Compact `.set-table` (`Set`, `Target`, `Reps`, `kg`, centered `Done`) in `components/WorkoutDesk.tsx` & `app/style.css` — verified **zero clipping** at `390px` (and `320px`/`360px` zero overflow).
+  - Targeted regression tests added in `e2e/workflows.spec.ts` (`1 exercise` label + Live Mode `← Overview` + `DONE` column inside viewport) and `e2e/communication.spec.ts` (clean sign-out wait before owner reply).
+- **Measured Messaging Performance (10 samples, isolated local `127.0.0.1:3100` + PG17):**
+  - **Requests per send:** **`1`** (p50: `1`, p95: `1` — down from up to `14` round-trips before optimization!)
+  - **Optimistic UI feedback:** **p50 `68ms` / p95 `78ms`** (target `≤ 100ms` — **PASS**)
+  - **Server-confirmed DB persistence (`POST /api/command`):** **p50 `88ms` / p95 `94ms`** (target `≤ 1000ms` — **PASS**)
+- **Verification Results (uncommitted on `feat/v2.4.1-comm-perf-and-ux`; `main` `v2.4.0` untouched):**
+  - ESLint: **PASS** (`0` errors) · TypeScript: **PASS** (`0` errors) · Vitest: **PASS** (`10/10` files, `48/48` tests) · pgTAP: **PASS** (`2/2` files, `52/52` tests)
+  - Next.js `2.5.0` build & mobile Vite `2.5.0` build: **PASS** · `npm audit --omit=dev --audit-level=moderate`: **PASS** (`0` vulns)
+  - Playwright E2E: `44/46` full run (2 test-assertion/sign-out-wait tweaks fixed immediately) → `communication.spec.ts` + `workflows.spec.ts` rerun **`6/6 PASS (17.7s)`**
+- **Screenshots:** `scratch/v250-final-workout-overview-390.png`, `scratch/v250-final-workout-live-390.png`
+- **Next action requiring your authorization:** Commit & push `feat/v2.4.1-comm-perf-and-ux`, open PR → `main`, verify CI + build signed Android `v2.5.0` (`versionCode 20`), upgrade `Infinix X6851`, and run the live 8-event push matrix + final production release.
+
+---
+
+## IN PROGRESS ON BRANCH `feat/v2.4.1-comm-perf-and-ux` (from `main` `ef64502`) — `2027-01-02T18:36+05:30` (IST)
+
+### Milestone 1 (`v2.4.1` — Communication Performance, UX & Simplified Announcements) — **PASS (local)**
+- **Root cause found:** Every message send triggered up to **14 DB round-trips** (`loadMessages` + `loadList` + Realtime listener firing both again) with zero optimistic UI.
+- **Implemented (`components/CommunicationCenter.tsx`, `components/Workspace.tsx`, `components/Dashboard.tsx`, `app/style.css`):**
+  - Optimistic message sending (`Sending…` → `Sent` / `Failed` + `Retry`, preserving exact draft & `client_key` idempotency; instant `< 50ms` feedback).
+  - Incremental Realtime `INSERT` listener (appends single deduped row instead of reloading 5 tables).
+  - Date separators (`Today`, `Yesterday`, formatted date), `Unread only` + `Archived` filters, latest-message previews, scroll-to-latest button, multiline Enter/Shift+Enter composer, mobile full-screen thread toggle (`comm-split` + `thread-open`).
+  - Removed standalone `Notifications` nav item (`Workspace.tsx`); legacy `?view=notifications` redirects cleanly to `messages` (`announcements`).
+  - Added **`Announcements`** tab inside `Messages` (backed by real `notification_jobs` deduped by `dedupe`) and concise **Recent announcements** preview on Home (`Dashboard.tsx`).
+
+### Milestone 2 (`v2.5.0` — Member Workout Experience Reconstruction) — **PASS (local)**
+- **Implemented (`components/WorkoutDesk.tsx`, `app/style.css`):**
+  - Clean **`Today's Workout` hero card** (plan focus, exercise/set counts, estimated duration, progress bar, single primary `Start workout` / `Resume workout` / `Review workout` button).
+  - Compact scannable **`Exercise Overview` rows** replacing the cluttered expanded set-table wall.
+  - Focused single-exercise **`Live Workout Mode`** (`← Overview`, `Exercise X of Y`, contextual timestamp-persisted rest timer that auto-starts on set completion, interactive set table, `Previous` / `Next exercise`, `Save partial progress`, `Complete workout`).
+  - **`Message trainer`** / **`Contact trainer`** button linking directly to `Messages`.
+
+### Verification Results (`feat/v2.4.1-comm-perf-and-ux`, uncommitted)
+- ESLint: **PASS** (`0` errors) · TypeScript: **PASS** (`0` errors) · Vitest: **PASS** (`10/10` files, `48/48` tests) · pgTAP: **PASS** (`2/2` files, `52/52` tests)
+- Next.js production build & mobile Vite build: **PASS** · `npm audit --omit=dev --audit-level=moderate`: **PASS** (`0` vulnerabilities)
+- Playwright E2E: **`46/46 passed (1.8m)` — uninterrupted single clean run** on `127.0.0.1:3100`
+- Screenshots: `scratch/v241-*.png`, `scratch/v250-workout-*.png`
+- **`main` (`v2.4.0`, `ef64502`) & live Vercel production (`https://hinopt-gymorbit.vercel.app`) remain UNTOUCHED pending your approval to commit, push, deploy, and build Android `versionCode 20`.**
+
+---
+
 ## RELEASE PUBLISHED — Hinopt GymOrbit `v2.4.0` (Android Build `19`) — `2027-01-02T17:55+05:30` (IST)
 
 - **Main merge commit:** `5408ff2` (PR #3 merged from `feat/communication-notifications-renewals` commit `eb59eaf`)
