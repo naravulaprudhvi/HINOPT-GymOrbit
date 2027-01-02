@@ -8,6 +8,26 @@
 
 ---
 
+## `GYM-MSG-001` FIXED ON PR #4 (Canonical 1-Conversation-Per-Member Architecture) — `2027-01-02T20:10+05:30` (IST)
+
+- **Root cause verified live on hosted `nikvnbzekwhcqgoshudo`:**
+  - Member `30000000-0000-4000-8000-000000000001` had **`14` active conversations containing `22` messages total** (`13` with `1` message + `1` with `9` messages), because `public.conversations` had no unique constraint on `(gym_id, member_id)` and `comm_command('create_conversation')` always inserted a new row.
+- **Fix implemented:**
+  - **`supabase/migrations/202701020004_canonical_member_conversations.sql`** (applied **locally only**; awaiting explicit approval before hosted production):
+    - Transactional deduplication: picks canonical conversation per `(gym_id, member_id)`, merges participant `last_read_at` (greatest timestamp), guards against accidental `client_key` collision without deleting any row, re-points every message, verifies `before_total = after_total` inside the transaction, logs every merge in `audit_logs`, deletes only empty duplicate shells.
+    - Adds partial unique index `conversations_one_per_member_idx` on `(gym_id, member_id) where member_id is not null`.
+    - Adds `public.comm_inbox_summary(g uuid)` returning `{ total_conversations, unread_conversations, total_unread_messages }`.
+    - Updates `comm_command('create_conversation')` to reuse the canonical member conversation safely under concurrency (`FOR UPDATE` + `ON CONFLICT DO NOTHING` + re-select).
+  - **`components/CommunicationCenter.tsx`**: Uses `comm_inbox_summary` counters, shows member name first + real latest message preview + compact unread count, and opens existing conversation directly when a member taps `+ New message`.
+  - **`tests/communication.test.ts`**: Added `GYM-MSG-001` test verifying 5 concurrent `create_conversation` calls → 1 canonical conversation, 5 preserved messages (including 2 intentional `"hello"` messages), retry idempotency, `comm_inbox_summary` counters, `mark_read`, and cross-gym denial.
+- **Verification:** ESLint `0` · TypeScript `0` · pgTAP **`52/52`** · Vitest **`12/12` files, `61/61` tests** · Next.js & mobile Vite builds **PASS** · Playwright E2E `45/46` full run + `communication.spec.ts` **`3/3 PASS (9.9s)`** after updating test selector for member-first preview rows.
+- **Hosted actions HELD pending explicit approval:**
+  1. Apply `202701020004_canonical_member_conversations.sql` to `nikvnbzekwhcqgoshudo` (merges `14` → `1` canonical conversation, preserving all `22` messages).
+  2. Reconcile the `30` pending `notification_jobs` (`10` `has_login = false` + `18` `message` + `1` `announcement` + `1` `payment`).
+  3. Build signed Android **`vc23`**, merge **PR #4**, deploy **`v2.5.0`** to Vercel, run live 2-account Realtime/push acceptance, and publish GitHub Release `v2.5.0`.
+
+---
+
 ## FINAL BULK PREVIEW, `vc21` DEVICE INSTALL & REALTIME ACTIVATION PLAN (PR #4) — `2027-01-02T19:48+05:30` (IST)
 
 - **Targeted bulk-selection corrections (`app/api/reminders/bulk/route.ts`, `components/Directory.tsx`, `tests/bulk-reminders.test.ts`):**

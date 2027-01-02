@@ -37,7 +37,7 @@ test('member sends message in Communication Center, owner replies, archives, and
 
     await signIn(page, 'owner1@example.test')
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Messages', exact: true }).click()
-    await page.getByRole('button', { name: new RegExp(subj) }).click()
+    await page.getByRole('button', { name: /Can I switch to morning batch\?/i }).first().click()
     await page.getByLabel('Message reply').fill('Yes, morning batch starts at 6 AM.')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(page.getByRole('log')).toContainText('Yes, morning batch starts at 6 AM.')

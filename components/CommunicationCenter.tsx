@@ -93,6 +93,7 @@ export function CommunicationCenter(c: Context) {
   )
   const [convs, setConvs] = useState<ConversationRow[]>([])
   const [unread, setUnread] = useState<Record<string, number>>({})
+  const [inboxSummary, setInboxSummary] = useState({ totalConversations: 0, unreadConversations: 0, totalUnreadMessages: 0 })
   const [lastPreview, setLastPreview] = useState<Record<string, string>>({})
   const [selectedId, setSelectedId] = useState('')
   const selectedIdRef = useRef('')
@@ -166,9 +167,10 @@ export function CommunicationCenter(c: Context) {
       const db = browser()
       let cq = db.from('conversations').select('*').eq('gym_id', gym.id).order('last_message_at', { ascending: false }).limit(100)
       if (!showArchived) cq = cq.is('archived_at', null)
-      const [cRes, uRes, mRes, pRes, rRes, aRes] = await Promise.all([
+      const [cRes, uRes, sRes, mRes, pRes, rRes, aRes] = await Promise.all([
         cq,
         db.rpc('comm_unread_counts', { g: gym.id }),
+        db.rpc('comm_inbox_summary', { g: gym.id }),
         db.from('member_directory').select('id,full_name,member_code,membership_status,end_date').eq('gym_id', gym.id).order('full_name'),
         db.from('plans').select('*').eq('gym_id', gym.id).eq('active', true).order('price'),
         db.from('member_renewal_requests').select('*').eq('gym_id', gym.id).order('created_at', { ascending: false }).limit(50),
@@ -178,7 +180,33 @@ export function CommunicationCenter(c: Context) {
       if (mRes.error) throw mRes.error
       const list = (cRes.data || []) as ConversationRow[]
       setConvs(list)
-      setUnread(Object.fromEntries(((uRes.data || []) as { conversation_id: string; unread_count: number }[]).map(x => [x.conversation_id, Number(x.unread_count || 0)])))
+      const unreadMap = Object.fromEntries(((uRes.data || []) as { conversation_id: string; unread_count: number }[]).map(x => [x.conversation_id, Number(x.unread_count || 0)]))
+      setUnread(unreadMap)
+      const sumRow = ((sRes.data || []) as { total_conversations: number; unread_conversations: number; total_unread_messages: number }[])[0]
+      if (sumRow) {
+        setInboxSummary({
+          totalConversations: Number(sumRow.total_conversations || 0),
+          unreadConversations: Number(sumRow.unread_conversations || 0),
+          totalUnreadMessages: Number(sumRow.total_unread_messages || 0),
+        })
+      } else {
+        const unreadConvs = list.filter(cv => (unreadMap[cv.id] || 0) > 0).length
+        const unreadMsgs = Object.values(unreadMap).reduce((s, n) => s + (n || 0), 0)
+        setInboxSummary({ totalConversations: list.length, unreadConversations: unreadConvs, totalUnreadMessages: unreadMsgs })
+      }
+      if (list.length > 0) {
+        const { data: previewRows } = await db
+          .from('messages')
+          .select('conversation_id,body,created_at')
+          .in('conversation_id', list.map(x => x.id))
+          .order('created_at', { ascending: false })
+          .limit(200)
+        const pMap: Record<string, string> = {}
+        for (const pr of (previewRows || []) as { conversation_id: string; body: string }[]) {
+          if (!pMap[pr.conversation_id]) pMap[pr.conversation_id] = pr.body
+        }
+        setLastPreview(prev => ({ ...pMap, ...prev }))
+      }
       setMembers((mRes.data || []) as Member[])
       setPlans((pRes.data || []) as Plan[])
       setRequests((rRes.data || []) as RenewalReqRow[])
@@ -361,7 +389,9 @@ export function CommunicationCenter(c: Context) {
 
   const activeConv = convs.find(x => x.id === selectedId) || null
   const openRenewalsCount = requests.filter(r => r.status === 'open').length
-  const totalUnread = Object.values(unread).reduce((sum, n) => sum + (n || 0), 0)
+  const totalUnreadMessages = Object.values(unread).reduce((sum, n) => sum + (n || 0), 0)
+  const unreadConversations = convs.filter(cv => (unread[cv.id] || 0) > 0).length
+  const totalConversations = showArchived ? convs.length : (inboxSummary.totalConversations || convs.length)
 
   function openMemberChat(m: Member) {
     const existing = existingByMember.get(m.id)
@@ -529,7 +559,10 @@ export function CommunicationCenter(c: Context) {
         <button type="button" className="subtle" onClick={() => void loadList(true)}><RefreshCw size={15} />Refresh</button>
         {isDesk && <button type="button" className="subtle" onClick={() => setModal('announcement')}><Megaphone size={15} />Post announcement</button>}
         {isMember && <button type="button" className="subtle" onClick={() => setModal('renewal')}><RefreshCw size={15} />Request renewal</button>}
-        <button type="button" className="primary" onClick={() => { setNewMemberId(''); setNewSubject(''); setNewBody(''); setModal('new') }}><Plus size={15} />New message</button>
+        <button type="button" className="primary" onClick={() => {
+          if (isMember && convs.length > 0) { setTab('inbox'); selectConversation(convs[0].id, true); return }
+          setNewMemberId(''); setNewSubject(''); setNewBody(''); setModal('new')
+        }}><Plus size={15} />New message</button>
       </div>
     </div>
 
@@ -537,7 +570,7 @@ export function CommunicationCenter(c: Context) {
     {localNotice && <div role="status" className="notice">{localNotice}</div>}
 
     <div className="seg-nav" role="tablist" aria-label="Communication sections">
-      <button role="tab" aria-selected={tab === 'inbox'} className={tab === 'inbox' ? 'active' : ''} onClick={() => { setTab('inbox'); setMobileThreadOpen(false) }}>Inbox ({convs.length}){totalUnread > 0 ? ` · ${totalUnread}` : ''}</button>
+      <button role="tab" aria-selected={tab === 'inbox'} className={tab === 'inbox' ? 'active' : ''} onClick={() => { setTab('inbox'); setMobileThreadOpen(false) }}>Inbox ({totalConversations}){unreadConversations > 0 ? ` · ${unreadConversations} unread` : ''}</button>
       {!isMember && <button role="tab" aria-selected={tab === 'contacts'} className={tab === 'contacts' ? 'active' : ''} onClick={() => setTab('contacts')}><Users size={14} />Contacts ({members.length})</button>}
       <button role="tab" aria-selected={tab === 'announcements'} className={tab === 'announcements' ? 'active' : ''} onClick={() => setTab('announcements')}><Bell size={14} />Announcements ({announcements.length})</button>
       {(isDesk || isMember) && <button role="tab" aria-selected={tab === 'renewals'} className={tab === 'renewals' ? 'active' : ''} onClick={() => setTab('renewals')}>Renewal requests{openRenewalsCount > 0 ? ` (${openRenewalsCount})` : ''}</button>}
@@ -617,8 +650,9 @@ export function CommunicationCenter(c: Context) {
             <option value="payment">Payment</option>
           </select>
           <div className="comm-toggles">
-            <label className="inline-check"><input type="checkbox" checked={unreadOnly} onChange={e => setUnreadOnly(e.target.checked)} />Unread</label>
+            <label className="inline-check"><input type="checkbox" checked={unreadOnly} onChange={e => setUnreadOnly(e.target.checked)} />Unread ({unreadConversations})</label>
             {isDesk && <label className="inline-check"><input type="checkbox" checked={showArchived} onChange={e => setShowArchived(e.target.checked)} />Archived</label>}
+            {totalUnreadMessages > 0 && <small className="sub">{totalUnreadMessages} unread {totalUnreadMessages === 1 ? 'msg' : 'msgs'}</small>}
           </div>
         </div>
         <div className="go-chat-list">
@@ -630,11 +664,11 @@ export function CommunicationCenter(c: Context) {
               <span className="avatar" aria-hidden="true">{initials(displayName)}</span>
               <span className="go-chat-row-body">
                 <span className="go-chat-row-top">
-                  <b>{cv.subject}</b>
-                  <small>{formatDate(cv.last_message_at, tz)}</small>
+                  <b>{cv.member_id ? displayName : cv.subject}</b>
+                  <small>{dateGroupLabel(cv.last_message_at, tz) === 'Today' ? shortTime(cv.last_message_at, tz) : formatDate(cv.last_message_at, tz).slice(0, 5)}</small>
                 </span>
                 <span className="go-chat-row-bottom">
-                  <small>{displayName}{preview ? ` · ${preview.slice(0, 44)}` : ` · ${cv.category}`}</small>
+                  <small>{preview ? preview.slice(0, 48) : cv.subject}</small>
                   {cv.archived_at ? <Pill value="archived" /> : uc > 0 ? <span className="go-unread-pill" aria-label={`${uc} unread`}>{uc}</span> : null}
                 </span>
               </span>
@@ -650,8 +684,8 @@ export function CommunicationCenter(c: Context) {
               <button type="button" className="iconbtn mobile" aria-label="Back to inbox" onClick={() => setMobileThreadOpen(false)}><ArrowLeft size={16} /></button>
               <span className="avatar" aria-hidden="true">{initials(memberName(activeConv.member_id))}</span>
               <div style={{ minWidth: 0 }}>
-                <b>{activeConv.subject}</b>
-                <small>{memberName(activeConv.member_id)} · {activeConv.category}</small>
+                <b>{activeConv.member_id ? memberName(activeConv.member_id) : activeConv.subject}</b>
+                <small>{activeConv.member_id ? activeConv.subject : 'Gym team'} · {activeConv.category}</small>
               </div>
             </div>
             {isDesk && !activeConv.archived_at && <button type="button" className="subtle" onClick={() => void archiveOrRestore(activeConv.id, false)}><Archive size={14} />Archive</button>}
