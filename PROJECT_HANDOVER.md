@@ -8,6 +8,23 @@
 
 ---
 
+## `DEF-PUSH-WORKER-001` RESOLVED ON PR #4 — `2027-01-02T19:10+05:30` (IST)
+
+- **Hybrid architecture implemented (zero DB migrations, zero Android rebuild needed!):**
+  - **`lib/push-worker.ts`**: Shared server-side `processPushJobs()` reusing atomic `claim_push_jobs()` (`FOR UPDATE SKIP LOCKED`, bounded `attempts < 6` backoff, `idempotencyKey: job-${j.id}`), privacy-safe lock-screen copy (`safeLockScreenBody()`), and context-specific deep links (`jobDeepLink()` — eliminated stale `view=notifications`).
+  - **`app/api/command/route.ts`**: Triggers `after(() => processPushJobs())` directly in-process (zero loopback HTTP, zero added send latency) strictly for notification-producing commands (`isNotificationAction()`). Guarded with `try/catch` for non-request-scope Vitest calls.
+  - **`app/api/jobs/route.ts`**: Thin `CRON_SECRET`-authenticated wrapper supporting both **`POST`** and **`GET`**.
+  - **`vercel.json`**: Daily Vercel Hobby-compatible cron (`"0 9 * * *"`) as scheduled recovery for retries & automated expiry reminders.
+  - **`tests/push-worker.test.ts`**: 4 unit tests covering contextual deep links, lock-screen privacy, action gating, and `CRON_SECRET` enforcement.
+- **Production Backlog Reconciliation Plan (30 pending jobs on `nikvnbzekwhcqgoshudo`, NOT modified yet):**
+  - `announcement`: 9 pending (`2026-12-31`, `>24h` old) → expire/mark completed with audit note prior to enabling cron (do NOT mass-send stale notices).
+  - `diet`: 1 pending (`2026-12-30`, `>24h` old) → expire cleanly.
+  - `payment`: 2 pending (1 from `2026-12-25` stale, 1 from `2027-01-02`) → expire stale row; retain/verify recent row.
+  - `message`: 18 pending (all `2027-01-02` `12:24–13:31 UTC` test messages) → recommend expiring test backlog before live push rollout so users don't get a burst of 18 old test pushes.
+- **Next step:** After CI passes on PR #4 and user explicitly approves: reconcile backlog, merge PR #4, deploy `v2.5.0` to Vercel (unlocking live `after()` push delivery for the already-installed `Infinix X6851` `vc20` APK), and publish GitHub Release `v2.5.0`.
+
+---
+
 ## LIVE UAT FINDING — `DEF-PUSH-WORKER-001` (P1) — `2027-01-02T19:03+05:30` (IST)
 
 - **Root cause verified live on `nikvnbzekwhcqgoshudo`:**
