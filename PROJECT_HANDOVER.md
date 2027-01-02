@@ -8,6 +8,42 @@
 
 ---
 
+## LIVE UAT FINDING — `DEF-PUSH-WORKER-001` (P1) — `2027-01-02T19:03+05:30` (IST)
+
+- **Root cause verified live on `nikvnbzekwhcqgoshudo`:**
+  - App commands **DO** enqueue `public.notification_jobs` rows cleanly (`announcement`: 9 pending, `diet`: 1 pending, `message`: 18 pending, `payment`: 2 pending / 1 completed, `workout`: 1 completed).
+  - **HOWEVER**, there is **NO automated cron trigger** (`vercel.json` missing, `wrangler.jsonc` has no `triggers.crons`) and `app/api/command/route.ts` does not dispatch `/api/jobs` after queuing.
+  - `CRON_SECRET`, `ONESIGNAL_APP_ID`, `NEXT_PUBLIC_ONESIGNAL_APP_ID`, and `ONESIGNAL_REST_API_KEY` are all verified present in Vercel Production.
+- **Live hosted `comm_*` smoke test (`https://hinopt-gymorbit.vercel.app`):**
+  - `comm_create_conversation`: `HTTP 200` (`1547ms` India → `eu-west-1`)
+  - `comm_send_message`: `HTTP 200` (`1414ms`)
+  - Duplicate `client_key` idempotency: `HTTP 200` / `HTTP 200` → **`msg_count = 3`** (zero duplicates!)
+  - Zero API/DB diff between `main` (`v2.4.0`) and `feat/v2.4.1-comm-perf-and-ux` (`v2.5.0`).
+  - Synthetic `UAT Smoke` rows cleaned up immediately.
+- **Smallest durable fix before merging PR #4:**
+  1. Add `after()` non-blocking `fetch(APP_ORIGIN + '/api/jobs')` (with `Bearer CRON_SECRET`) inside `app/api/command/route.ts` for notification-producing actions so real-time pushes fire in `< 2s`.
+  2. Export `GET` alias in `app/api/jobs/route.ts` and add `vercel.json` cron fallback.
+- **PR #4 remains OPEN (NOT merged) until `DEF-PUSH-WORKER-001` is resolved and user authorizes merge/deploy.**
+
+---
+
+## PR #4 OPEN — `v2.5.0` (Android Build `20`) — `d4aa8d9` — `2027-01-02T18:58+05:30` (IST)
+
+- **Branch / Commit:** `feat/v2.4.1-comm-perf-and-ux` at **`d4aa8d9`** (pushed to `origin`)
+- **Pull Request (NOT merged — awaiting final release authorization):** <https://github.com/naravulaprudhvi/HINOPT-GymOrbit/pull/4>
+- **GitHub Actions CI (ALL PASS):**
+  - `Verify GymOrbit`: <https://github.com/naravulaprudhvi/HINOPT-GymOrbit/actions/runs/53303323255> (`4m 53s`)
+  - `Build Android (APK & AAB)`: <https://github.com/naravulaprudhvi/HINOPT-GymOrbit/actions/runs/53303349227> (`3m 36s`)
+- **Uninterrupted Playwright E2E:** **`46/46 passed (1.8m)`**
+- **Signed Release Candidate (`v2.5.0`, `versionCode 20`, `com.hinopt.gymorbit`):**
+  - `app-release.apk` (`5,418,102 bytes`, SHA-256 `A912B843362B9739EB160A2D5F3404A0DBBB3758DA63024C34C6F202237ECC73`)
+  - `app-release.aab` (`5,132,095 bytes`, SHA-256 `5A5EBA144C9225CA20BD8650806E007D5D5D955F22BEF14F2FCB32471F3BF6E3`)
+  - Signing cert SHA-256: `2e773b3c9a227fc1840ee813ac5a1d1207f899aa61ad099bcf1e5f7f1595ac1d` (permanent identity preserved, non-debuggable)
+- **`Infinix X6851` non-destructive upgrade:** `adb install -r` → `Success` (`versionCode=20`, `versionName=2.5.0`, `WARM` `909ms`, session preserved, zero crashes/ANRs, screenshot `scratch/device-v250-vc20-live.png`).
+- **Production `v2.4.0` (`main` `ef64502`) & live Vercel website remain untouched pending final merge/deploy/release authorization.**
+
+---
+
 ## RELEASE CANDIDATE `v2.5.0` (Android Build `20`) — BRANCH `feat/v2.4.1-comm-perf-and-ux` (from `main` `ef64502`) — `2027-01-02T18:50+05:30` (IST)
 
 - **Version synchronized to `2.5.0` (`versionCode 20`, `versionName "2.5.0"`, `com.hinopt.gymorbit`):** `package.json`, `mobile/package.json`, `mobile/android/app/build.gradle`.
