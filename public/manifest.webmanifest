@@ -4,8 +4,8 @@
   "short_name": "GymOrbit",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f6f7f1",
-  "theme_color": "#153d33",
+  "background_color": "#F4F7F5",
+  "theme_color": "#102C25",
   "icons": [
     {
       "src": "/icon-192.png",

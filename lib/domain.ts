@@ -9,3 +9,12 @@ export function reminder(phone:string,name:string,days:number,gym:string,price:n
 export const money=(n:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(n)
 export function csvCell(value:unknown){const s=String(value??'');return '"'+(/^[\s]*[=+@-]/.test(s)?"'":'')+s.replaceAll('"','""')+'"'}
 export function validEndpoint(raw:string){try{const u=new URL(raw);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&/^(fcm\.googleapis\.com|([a-z0-9-]+\.)*push\.services\.mozilla\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*notify\.windows\.com)$/.test(u.hostname)}catch{return false}}
+export const MAX_PUSH_ATTEMPTS=6
+export function notificationJobStatus(job:{status?:string|null;completed_at?:string|null;attempts?:number|null}):string{
+ if(typeof job.status==='string'&&job.status.trim())return job.status.trim().toLowerCase()
+ if(job.completed_at)return 'delivered'
+ const attempts=typeof job.attempts==='number'&&Number.isFinite(job.attempts)?Math.max(0,job.attempts):0
+ if(attempts>=MAX_PUSH_ATTEMPTS)return 'failed'
+ if(attempts>0)return 'retrying'
+ return 'pending'
+}
