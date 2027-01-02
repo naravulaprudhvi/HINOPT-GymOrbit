@@ -125,9 +125,10 @@ describe('/api/reminders/bulk security & functional integration', () => {
     const staffToken = await tokenFor('staff1@example.test')
     const { data: due } = await svc
       .from('member_directory')
-      .select('id')
+      .select('id,member_code')
       .eq('gym_id', GYM1)
       .eq('active', true)
+      .neq('member_code', 'GO-0010')
       .in('membership_status', ['expired', 'expiring'])
       .limit(1)
     const { data: foreign } = await svc
