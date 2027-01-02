@@ -67,3 +67,15 @@ test('DEF-COMM-002: staff uses Contacts directory to search a member and open a 
     await expect(page.getByRole('log')).toBeVisible()
   }
 })
+
+test('DEF-RENEW-001: staff sends idempotent renewal reminder from Contacts directory without invalid request error', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await signIn(page, 'staff1@example.test')
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Messages', exact: true }).click()
+  await page.getByRole('tab', { name: /Contacts/ }).click()
+  const remindBtn = page.locator('.record').first().getByRole('button', { name: /^Remind$/ })
+  await expect(remindBtn).toBeVisible()
+  await remindBtn.click()
+  await expect(page.getByRole('status')).toContainText('Renewal reminder queued')
+  await expect(page.locator('.error')).toHaveCount(0)
+})

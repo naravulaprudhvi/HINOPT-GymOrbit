@@ -42,6 +42,9 @@ function friendlyCommError(err: unknown): string {
   if (/failed to fetch|network|offline/i.test(msg)) {
     return 'Network unavailable. Check your connection and tap Refresh to retry.'
   }
+  if (/invalid request/i.test(msg)) {
+    return 'Messaging action is unavailable on this server version. Please refresh or update the app backend.'
+  }
   return msg || 'Unable to load Communication Center. Please try again.'
 }
 
