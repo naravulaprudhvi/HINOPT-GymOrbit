@@ -8,6 +8,27 @@
 
 ---
 
+## `v2.5.0` (Android Build `23`) RELEASED & `GYM-MSG-001` VERIFIED ON `Infinix X6851` — `2027-01-02T20:31+05:30` (IST)
+
+- **Production Website:** <https://hinopt-gymorbit.vercel.app> (`dpl_BE7dvhJo8Ui3heKsPG5rPcn92g76` — `● Ready`)
+- **Official GitHub Release:** <https://github.com/naravulaprudhvi/HINOPT-GymOrbit/releases/tag/v2.5.0> (`Latest`)
+- **Final `main` commit:** `484d8bf` (PR #4 merged from `5f68d52`)
+- **Signed Android `v2.5.0` (`versionCode 23`, `com.hinopt.gymorbit`, permanent cert `2e773b3c…`, non-debuggable):**
+  - `app-release.apk`: `5,421,385 bytes` · SHA-256 `9B85BA6F1DC88987ED0EEE76BD6288C67EB89930ED8EEDA6C43029879353AD3E`
+  - `app-release.aab`: `5,135,374 bytes` · SHA-256 `50D0ACA9F54103F92C95AB83B88DD4D0183B0E2447BDD403C70A1630524E9655`
+- **Hosted Supabase `nikvnbzekwhcqgoshudo` verified live:**
+  - `202701020003_enable_realtime_comm.sql`: `public.conversations`, `public.messages` published in `supabase_realtime`, `rowsecurity = true`.
+  - `202701020004_canonical_member_conversations.sql`: `conversations` **`14` → `1`**, `messages` **`22` → `22`**, `participants` **`42` → `3`**, `13` `audit_logs` (`comm_dedupe_merge`), unique index `conversations_one_per_member_idx` active.
+  - `10` undeliverable `notification_jobs` (`has_login = false`, `0` push subs) halted (`attempts = 99`, `completed_at` left `NULL`) + `audit_logs` (`notification_job_cancelled`); remaining `21` retryable jobs preserved.
+- **`Infinix X6851` (`1215131447020091`) physical-device verification (`vc23`):**
+  - `adb install -r` → **`Success`**, `WARM` launch `960ms`, zero `AndroidRuntime:E` / `Capacitor:E` errors.
+  - **Messages → Inbox (`scratch/vc23-uat-messages.png`):** **`Inbox (1)`** · **`Announcements (1)`** · **`Renewal requests`** (all tabs cleanly visible, zero clipping), inline search icon, compact `Unread (0)` toggle, **exactly ONE `Mira Shah` row** (`MS` avatar, preview `hello`, timestamp `07:08 pm`).
+  - **Workouts (`scratch/vc23-uat-inbox.png`):** `1 exercise · 2 prescribed sets · ~30 min`, `Start workout`, `Message trainer` shortcut.
+  - **Attendance (`scratch/vc23-uat-1.png`):** `2 Present · 0 Absent · Streak: 4d`.
+  - Interactive live thread open, network reconnect, force-stop/restart, and back-button checks paused when user switched apps on device.
+
+---
+
 ## `GYM-MSG-001` FIXED ON PR #4 (Canonical 1-Conversation-Per-Member Architecture) — `2027-01-02T20:10+05:30` (IST)
 
 - **Root cause verified live on hosted `nikvnbzekwhcqgoshudo`:**

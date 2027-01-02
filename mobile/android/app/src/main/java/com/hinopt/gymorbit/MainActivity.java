@@ -2,6 +2,8 @@ package com.hinopt.gymorbit;
 
 import android.Manifest;
 import android.app.AlarmManager;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
@@ -57,6 +59,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        ensureNotificationChannels(this);
 
         // AND-001: Safe-area, status bar, display cutout, navigation bar & keyboard inset handling
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -230,7 +233,35 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public boolean hasRemotePushConfig() {
-            return false;
+            return true;
+        }
+
+        @JavascriptInterface
+        public String getNotificationPermissionStatus() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                        ? "granted" : "denied";
+            }
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            return (nm != null && nm.areNotificationsEnabled()) ? "granted" : "denied";
+        }
+
+        @JavascriptInterface
+        public boolean openNotificationSettings() {
+            if (!isTrustedCaller()) return false;
+            runOnUiThread(() -> {
+                Intent intent = new Intent();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    intent.setAction(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                    intent.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+                } else {
+                    intent.setAction(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                    intent.setData(Uri.parse("package:" + getPackageName()));
+                }
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(intent);
+            });
+            return true;
         }
 
         @JavascriptInterface
@@ -375,6 +406,31 @@ public class MainActivity extends BridgeActivity {
                 }
             });
             return true;
+        }
+    }
+
+    public static void ensureNotificationChannels(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        Object[][] defs = new Object[][]{
+                {"go_messages", "Direct messages", "Incoming chat messages and replies", NotificationManager.IMPORTANCE_HIGH},
+                {"go_renewals", "Membership renewals", "Expiry alerts and renewal request updates", NotificationManager.IMPORTANCE_HIGH},
+                {"go_payment_due", "Payment due reminders", "Payment status and due date reminders", NotificationManager.IMPORTANCE_HIGH},
+                {"go_announcements", "Announcements", "Gym announcements and schedule updates", NotificationManager.IMPORTANCE_DEFAULT},
+                {"go_payments", "Payment confirmations", "Confirmed payments and generated receipts", NotificationManager.IMPORTANCE_DEFAULT},
+                {"go_training", "Training & nutrition", "Assigned workout and diet plan updates", NotificationManager.IMPORTANCE_DEFAULT},
+                {"go_workouts", "Workout reminders", "Daily workout and session reminders", NotificationManager.IMPORTANCE_DEFAULT},
+                {"go_system", "System updates", "Account and operational notices", NotificationManager.IMPORTANCE_DEFAULT},
+                {"go_attendance", "Attendance updates", "Check-in confirmations and alerts", NotificationManager.IMPORTANCE_LOW},
+        };
+        for (Object[] d : defs) {
+            String id = (String) d[0];
+            if (nm.getNotificationChannel(id) != null) continue;
+            NotificationChannel ch = new NotificationChannel(id, (String) d[1], (Integer) d[3]);
+            ch.setDescription((String) d[2]);
+            ch.enableVibration((Integer) d[3] >= NotificationManager.IMPORTANCE_HIGH);
+            nm.createNotificationChannel(ch);
         }
     }
 
