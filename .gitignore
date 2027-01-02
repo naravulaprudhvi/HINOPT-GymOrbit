@@ -9,6 +9,7 @@ mobile/ios/App/Pods/
 .env*
 !.env.example
 .local/
+mobile/android/app/google-services.json
 .vercel/
 test-results/
 playwright-report/

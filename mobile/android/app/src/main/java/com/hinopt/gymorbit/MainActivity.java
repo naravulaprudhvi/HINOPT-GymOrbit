@@ -60,7 +60,7 @@ public class MainActivity extends BridgeActivity {
 
         // AND-001: Safe-area, status bar, display cutout, navigation bar & keyboard inset handling
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        int barColor = Color.parseColor("#0F5C47");
+        int barColor = Color.parseColor("#102C25");
         getWindow().setStatusBarColor(barColor);
         getWindow().setNavigationBarColor(barColor);
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
