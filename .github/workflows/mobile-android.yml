@@ -70,19 +70,24 @@ jobs:
           GYMORBIT_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           GYMORBIT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew assembleDebug --no-daemon
-      - name: Build Release AAB
+      - name: Build Release APK & AAB
         working-directory: mobile/android
         env:
           GYMORBIT_KEYSTORE_PATH: ${{ steps.signing.outputs.ks_path }}
           GYMORBIT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           GYMORBIT_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           GYMORBIT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew bundleRelease --no-daemon
+        run: ./gradlew assembleRelease bundleRelease --no-daemon
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: gymorbit-android-debug-apk
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: gymorbit-android-release-apk
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
       - name: Upload Release AAB
         uses: actions/upload-artifact@v4
         with:

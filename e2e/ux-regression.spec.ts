@@ -158,3 +158,39 @@ for(const [role,email,heading] of a11yRoles){
   expect(dark.violations,`${role} dark mode axe violations`).toEqual([])
  })
 }
+
+test('modal unsaved-data guard: Escape warns when dirty and preserves input on Keep editing',async({page})=>{
+ await page.setViewportSize({width:1440,height:900})
+ await signIn(page,'owner1@example.test')
+ await expect(page.getByRole('heading',{name:'Studio overview'})).toBeVisible()
+ await page.getByRole('button',{name:'Add member'}).click()
+ await expect(page.getByRole('dialog')).toBeVisible()
+ // Clean modal closes immediately on Escape
+ await page.keyboard.press('Escape')
+ await expect(page.getByRole('dialog')).toHaveCount(0)
+ // Dirty modal prompts before discarding on Escape
+ await page.getByRole('button',{name:'Add member'}).click()
+ await expect(page.getByRole('dialog')).toBeVisible()
+ await page.getByLabel('Full name').fill('Unsaved Test Member')
+ await page.keyboard.press('Escape')
+ await expect(page.getByRole('alertdialog',{name:'Unsaved changes'})).toBeVisible()
+ await page.getByRole('button',{name:'Keep editing'}).click()
+ await expect(page.getByLabel('Full name')).toHaveValue('Unsaved Test Member')
+ await page.keyboard.press('Escape')
+ await page.getByRole('button',{name:'Discard & close'}).click()
+ await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('webfonts load cleanly via self-hosted font declarations',async({page})=>{
+ await page.setViewportSize({width:1440,height:900})
+ await signIn(page,'owner1@example.test')
+ await expect(page.getByRole('heading',{name:'Studio overview'})).toBeVisible()
+ const loaded=await page.evaluate(async()=>{
+  await document.fonts.ready
+  return Array.from(document.fonts).filter(f=>f.status==='loaded').map(f=>f.family.replace(/["']/g,''))
+ })
+ const joined=loaded.join(' | ')
+ expect(joined,'Inter should be loaded').toMatch(/Inter/i)
+ expect(joined,'Plus Jakarta Sans should be loaded').toMatch(/Plus Jakarta Sans/i)
+ expect(joined,'Manrope should be loaded').toMatch(/Manrope/i)
+})

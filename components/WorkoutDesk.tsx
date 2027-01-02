@@ -278,7 +278,7 @@ export function WorkoutDesk(c:Context){
               <div className="timer-ring" role="timer" aria-label={`Rest timer ${timerSec} seconds remaining`} style={{width:62,height:62}}>
                 <svg width={62} height={62} viewBox="0 0 62 62">
                   <circle cx={31} cy={31} r={27} fill="none" stroke="var(--line)" strokeWidth={5}/>
-                  <circle cx={31} cy={31} r={27} fill="none" stroke="#B7F34A" strokeWidth={5} strokeDasharray={2*Math.PI*27} strokeDashoffset={2*Math.PI*27*(1-(timerTotal>0&&timerSec>0?Math.min(1,timerSec/timerTotal):0))} strokeLinecap="round" transform="rotate(-90 31 31)"/>
+                  <circle className="timer-ring-progress" cx={31} cy={31} r={27} fill="none" strokeWidth={5} strokeDasharray={2*Math.PI*27} strokeDashoffset={2*Math.PI*27*(1-(timerTotal>0&&timerSec>0?Math.min(1,timerSec/timerTotal):0))} strokeLinecap="round" transform="rotate(-90 31 31)"/>
                 </svg>
                 <span>{timerSec}s</span>
               </div>
