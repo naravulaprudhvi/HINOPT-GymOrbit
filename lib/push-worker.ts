@@ -186,3 +186,25 @@ export async function processPushJobs(): Promise<ProcessPushResult> {
 
   return { ok: true, status: 200, claimed: (jobs || []).length, provider: useOneSignal ? 'onesignal' : 'webpush' }
 }
+
+/**
+ * Bounded queue drainer for bulk bursts (>12 jobs) and scheduled recovery.
+ * Stops cleanly on empty batch, error, maxBatches, or maxMs time budget.
+ */
+export async function drainPushJobs(opts?: { maxBatches?: number; maxMs?: number; step?: () => Promise<ProcessPushResult> }): Promise<ProcessPushResult> {
+  const maxBatches = Math.max(1, Math.min(25, opts?.maxBatches ?? 10))
+  const maxMs = Math.max(1000, Math.min(25000, opts?.maxMs ?? 15000))
+  const step = opts?.step ?? processPushJobs
+  const started = Date.now()
+  let totalClaimed = 0
+  let last: ProcessPushResult = { ok: true, status: 200, claimed: 0, provider: 'none' }
+
+  for (let i = 0; i < maxBatches; i++) {
+    if (Date.now() - started >= maxMs) break
+    last = await step()
+    if (!last.ok) return { ...last, claimed: totalClaimed }
+    totalClaimed += last.claimed
+    if (last.claimed < 12) break
+  }
+  return { ...last, claimed: totalClaimed }
+}

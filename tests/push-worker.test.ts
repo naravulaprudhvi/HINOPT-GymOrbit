@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isNotificationAction, jobDeepLink, safeLockScreenBody } from '@/lib/push-worker'
+import { drainPushJobs, isNotificationAction, jobDeepLink, safeLockScreenBody } from '@/lib/push-worker'
 import { GET, POST } from '@/app/api/jobs/route'
 
 describe('push-worker routing, privacy & action gating', () => {
@@ -49,5 +49,38 @@ describe('push-worker routing, privacy & action gating', () => {
     } finally {
       process.env.CRON_SECRET = prev
     }
+  })
+
+  it('drains multiple batches beyond 12 jobs and stops cleanly on partial batch or error', async () => {
+    const batches = [12, 12, 6]
+    let calls = 0
+    const res = await drainPushJobs({
+      maxBatches: 10,
+      step: async () => ({ ok: true, status: 200, claimed: batches[calls++] ?? 0, provider: 'onesignal' }),
+    })
+    expect(res.ok).toBe(true)
+    expect(res.claimed).toBe(30)
+    expect(calls).toBe(3)
+
+    let cappedCalls = 0
+    const capped = await drainPushJobs({
+      maxBatches: 2,
+      step: async () => { cappedCalls++; return { ok: true, status: 200, claimed: 12, provider: 'onesignal' } },
+    })
+    expect(capped.claimed).toBe(24)
+    expect(cappedCalls).toBe(2)
+
+    let failCalls = 0
+    const failed = await drainPushJobs({
+      maxBatches: 5,
+      step: async () => {
+        failCalls++
+        if (failCalls === 2) return { ok: false, status: 503, claimed: 0, provider: 'onesignal', error: 'Queue unavailable' }
+        return { ok: true, status: 200, claimed: 12, provider: 'onesignal' }
+      },
+    })
+    expect(failed.ok).toBe(false)
+    expect(failed.claimed).toBe(12)
+    expect(failCalls).toBe(2)
   })
 })

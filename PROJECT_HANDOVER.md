@@ -8,6 +8,30 @@
 
 ---
 
+## COMMUNICATION & BULK REMINDER FUNCTIONAL HARDENING COMPLETE (PR #4, `vc21`) — `2027-01-02T19:37+05:30` (IST)
+
+- **Dedicated `.go-chat-*` Communication Center (`components/CommunicationCenter.tsx`, `app/style.css`):**
+  - Zero `run()` global refreshes (no page reload, remount, or scroll/focus/draft loss).
+  - True `sender_id === myId` ownership, latest 50 messages first + `Load older messages` pagination, `selectedIdRef` race-condition guard, per-conversation draft preservation (`draftsRef`), gym-scoped Realtime unread counters across ALL conversations, mobile full-screen thread.
+- **Hardened Hybrid Push Processing (`lib/push-worker.ts`, `app/api/command/route.ts`, `app/api/reminders/bulk/route.ts`):**
+  - `after(async () => await drainPushJobs(...))` properly awaits background draining (no dangling `void` promises).
+  - Bounded `drainPushJobs({ maxBatches, maxMs })` loop drains bulk bursts (`>12` jobs) across batches without stalling until the next day.
+- **Hardened Bulk Renewal & Payment Reminders (`app/api/reminders/bulk/route.ts`, `components/Directory.tsx`, `tests/bulk-reminders.test.ts`):**
+  - **Select all eligible** across every matching page (`selectAllEligible: true`, capped server-side at `500` in chunks of `100`), plus individual & select-all-page selection, `Clear`, confirmation modal, and filter-change auto-reset.
+  - **Strict payment eligibility:** `payment` requires authoritative `membership_status === 'unpaid'` (`expired` is NEVER treated as debt); `combined` evaluates payment and renewal independently.
+  - **Unified daily dedupe keys:** `manual_renewal/${todayLocal}/${id}` and `manual_payment/${todayLocal}/${id}` match `comm_command('send_renewal_reminder')`.
+  - **Audit trail fixed:** writes JSON summary to actual `audit_logs.detail` column, logs failures loudly, returns `auditRecorded`.
+- **Supabase Realtime Publication Migration (`supabase/migrations/202701020003_enable_realtime_comm.sql`):**
+  - Idempotently adds `public.conversations` & `public.messages` to `supabase_realtime` publication.
+  - Applied and verified **locally only** (`127.0.0.1:54322`); hosted `nikvnbzekwhcqgoshudo` currently has **0** published tables and awaits explicit authorization before applying.
+- **Android `versionCode` bumped to `21`** (`versionName "2.5.0"`).
+- **Verification on `feat/v2.4.1-comm-perf-and-ux`:**
+  - ESLint: `0` · TypeScript: `0` · Vitest: **`12/12` files, `59/59` tests** · pgTAP: **`52/52`** · Playwright E2E: **`46/46 uninterrupted (1.5m)`** on `127.0.0.1:3100` · Next.js & mobile Vite builds: **PASS** · `npm audit --omit=dev`: **`0` vulnerabilities**.
+- **Hosted production `v2.4.0` (`main` `ef64502`), `202701020003` production migration, and pending `notification_jobs` backlog (30 rows) remain untouched pending explicit user authorization.**
+- **Screenshots:** `scratch/v250-gochat-desktop-1366.png`, `scratch/v250-gochat-mobile-390.png`, `scratch/v250-bulk-reminders-1366.png`.
+
+---
+
 ## `DEF-PUSH-WORKER-001` RESOLVED ON PR #4 — `2027-01-02T19:10+05:30` (IST)
 
 - **Hybrid architecture implemented (zero DB migrations, zero Android rebuild needed!):**

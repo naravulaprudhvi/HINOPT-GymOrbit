@@ -1,7 +1,7 @@
 import { after } from 'next/server'
 import { command, validEndpoint } from '@/lib/domain'
 import { caller, fail, sameOrigin } from '@/lib/server'
-import { isNotificationAction, processPushJobs } from '@/lib/push-worker'
+import { drainPushJobs, isNotificationAction } from '@/lib/push-worker'
 
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return fail('Invalid origin', 403)
@@ -37,7 +37,13 @@ export async function POST(req: Request) {
   // Non-blocking immediate push dispatch for notification-producing commands after DB commit.
   if (isNotificationAction(body.action)) {
     try {
-      after(() => { void processPushJobs().catch(() => {}) })
+      after(async () => {
+        try {
+          await drainPushJobs({ maxBatches: 3, maxMs: 8000 })
+        } catch (err) {
+          console.error('[push-after] dispatch failed', (err as Error)?.name || 'Error')
+        }
+      })
     } catch {
       // Called outside a Next.js request scope (e.g., direct Vitest route invocation); scheduled worker handles delivery.
     }
