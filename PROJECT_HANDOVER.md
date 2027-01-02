@@ -8,6 +8,23 @@
 
 ---
 
+## RELEASE PUBLISHED — Hinopt GymOrbit `v2.4.0` (Android Build `19`) — `2027-01-02T17:55+05:30` (IST)
+
+- **Main merge commit:** `5408ff2` (PR #3 merged from `feat/communication-notifications-renewals` commit `eb59eaf`)
+- **Version bump commit:** `c57d70e` (`chore(release): bump Android versionCode to 19 for v2.4.0`)
+- **Live Vercel Production:** **`https://hinopt-gymorbit.vercel.app`** (`hgde22fj8`, `Ready` in `49s`; `/api/health` `200`, `/` `200`, unauth `/api/command` `401`, live `comm_send_renewal_reminder` accepted & routed to `public.comm_command` → `403 {"error":"Member not found"}`)
+- **Hosted Supabase (`nikvnbzekwhcqgoshudo`):** Both `202701020001_communication_center.sql` & `202701020002_comm_hardening_and_renewals.sql` applied; RLS enabled on all 4 tables; `anon` execute revoked on `comm_command`.
+- **Official GitHub Release:** <https://github.com/naravulaprudhvi/HINOPT-GymOrbit/releases/tag/v2.4.0>
+  - **`app-release.apk`** (`5,414,598 bytes`, SHA-256 `7E2E5A51891870FAB406AC6CDA8398D2C848C87EAC84AD5069178C610BA68B6F`)
+  - **`app-release.aab`** (`5,128,588 bytes`, SHA-256 `4395A5D43071DFFFBCBCB31E70B05B33F199F9EF0CF08A046E40FADCE08474B3`)
+  - **Signing cert SHA-256:** `2e773b3c9a227fc1840ee813ac5a1d1207f899aa61ad099bcf1e5f7f1595ac1d` (permanent identity preserved)
+  - **CI build run:** <https://github.com/naravulaprudhvi/HINOPT-GymOrbit/actions/runs/53296416647> (`2m 46s`)
+- **Device upgrade (`Infinix X6851`):** Non-destructive `adb install -r` → `versionCode=19`, `versionName=2.4.0`, `COLD` `1811ms`, session preserved cleanly, zero crashes/ANRs.
+- **Rollback point:** `v2.3.4` (`7823725`, `versionCode 16`); additive DB schema remains compatible.
+- **Remaining future items:** Authenticated end-to-end 8 app-generated push workflow matrix on device, iOS native build (macOS/Xcode), external WhatsApp Business profile branding, simulated mobile LCP (`2.9s` vs `2.5s`), and planned **`v2.5.0`** training plan reconstruction (not started).
+
+---
+
 ## LATEST UPDATE — `2027-01-02T17:17–18:05+05:30` (IST)
 
 ### Hosted Database Unblocked (`nikvnbzekwhcqgoshudo`)
