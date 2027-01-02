@@ -19,7 +19,8 @@ const navGroups:[string,string[]][]=[['Daily operations',['overview','members','
 const roles:Record<Role,string[]>={owner:['overview','members','renewals','payments','attendance','plans','training','messages','simulator','notifications','settings'],staff:['overview','members','renewals','payments','attendance','plans','messages','simulator'],trainer:['members','attendance','training','messages'],member:['card','attendance','payments','training','messages','simulator','notifications','profile'],admin:['admin']}
 export default function Workspace(){
  const [session,setSession]=useState<Session|null>(null),[ready,setReady]=useState(false),[gyms,setGyms]=useState<Gym[]>([]),[access,setAccess]=useState<Record<string,Role>>({}),[gymId,selectGym]=useState(''),[view,setView]=useState(''),[focus,setFocus]=useState(''),[rev,setRev]=useState(0),[notice,setNotice]=useState(''),[error,setError]=useState(''),[dark,setDark]=useState(false),[menu,setMenu]=useState(false),[collapsed,setCollapsed]=useState(false),[authBusy,setAuthBusy]=useState(false),[password,setPassword]=useState(false),[recover,setRecover]=useState(false)
- const [otpStep,setOtpStep]=useState(false),[recoverEmail,setRecoverEmail]=useState(''),[otpAttempts,setOtpAttempts]=useState(0),[cooldown,setCooldown]=useState(0),[emailHint,setEmailHint]=useState('')
+ const [otpStep,setOtpStep]=useState(false),[recoverEmail,setRecoverEmail]=useState(''),[otpAttempts,setOtpAttempts]=useState(0),[cooldown,setCooldown]=useState(0),[emailHint,setEmailHint]=useState(''),[rememberEmail,setRememberEmail]=useState(false),[savedEmail,setSavedEmail]=useState('')
+ useEffect(()=>{try{const em=localStorage.getItem('orbit-remembered-email')||'';if(em){setSavedEmail(em);setRememberEmail(true)}}catch{}},[])
  useEffect(()=>{if(cooldown<=0)return;const t=setTimeout(()=>setCooldown(c=>c-1),1000);return()=>clearTimeout(t)},[cooldown])
  const user=session?.user.id
  useEffect(()=>{
@@ -130,9 +131,9 @@ export default function Workspace(){
  const theme=<button className="iconbtn" aria-label="Toggle theme" onClick={()=>{setDark(!dark);localStorage.setItem('orbit-theme',dark?'light':'dark')}}>{dark?<Sun size={18}/>:<Moon size={18}/>}</button>
  if(!session||password)return <main data-dark={dark} className="login"><div className="login-panel"><Brand/><div className="login-content"><div className="eyebrow">MEMBER &amp; STAFF ACCESS</div><h1>{password?'Set your password':recover?(otpStep?'Enter recovery code':'Reset your password'):'Welcome back.'}</h1><p>{password?'Choose a strong password for your account.':recover?(otpStep?'Enter the 6-digit code sent to your email and choose a new password.':'Enter the email address linked to your gym account to receive a 6-digit recovery code.'):'Sign in to your gym workspace.'}</p>
  <Fields
-  key={password?'pw':recover?(otpStep?'otp':'recover'):'login'}
+  key={password?'pw':recover?(otpStep?'otp':'recover'):'login:'+savedEmail}
   label={password?'Save password':recover?(otpStep?'Verify code & update password':'Send recovery code'):'Sign in'}
-  fields={password?[{name:'password',label:'New password',type:'password'},{name:'confirm',label:'Confirm new password',type:'password'}]:recover?(otpStep?[{name:'otp',label:'6-digit recovery code',type:'text'},{name:'password',label:'New password',type:'password'},{name:'confirm',label:'Confirm new password',type:'password'}]:[{name:'email',label:'Email address',type:'email',value:recoverEmail||undefined}]):[{name:'email',label:'Email address',type:'email'},{name:'password',label:'Password',type:'password'}]}
+  fields={password?[{name:'password',label:'New password',type:'password'},{name:'confirm',label:'Confirm new password',type:'password'}]:recover?(otpStep?[{name:'otp',label:'6-digit recovery code',type:'text'},{name:'password',label:'New password',type:'password'},{name:'confirm',label:'Confirm new password',type:'password'}]:[{name:'email',label:'Email address',type:'email',value:recoverEmail||savedEmail||undefined}]):[{name:'email',label:'Email address',type:'email',value:savedEmail||undefined},{name:'password',label:'Password',type:'password'}]}
   submit={async v=>{
    setError('');setEmailHint('')
    const db=browser()
@@ -170,9 +171,10 @@ export default function Workspace(){
    if(!check.valid)throw Error(check.error||'Enter a valid email address.')
    const {error}=await db.auth.signInWithPassword({email:check.normalized,password:v.password})
    if(error)throw Error(error.message)
+   try{if(rememberEmail){localStorage.setItem('orbit-remembered-email',check.normalized);setSavedEmail(check.normalized)}else{localStorage.removeItem('orbit-remembered-email');setSavedEmail('')}}catch{}
    setPassword(false);setRecover(false);setOtpStep(false);setNotice('');setError('')
   }}
- />
+ >{!password&&!recover&&<div className="split" style={{marginBottom:0}}><label className="inline-check"><input type="checkbox" checked={rememberEmail} onChange={e=>{const on=e.target.checked;setRememberEmail(on);if(!on){try{localStorage.removeItem('orbit-remembered-email')}catch{};setSavedEmail('')}}}/>Remember email</label>{savedEmail&&<button type="button" className="textbtn" onClick={()=>{try{localStorage.removeItem('orbit-remembered-email')}catch{};setSavedEmail('');setRememberEmail(false)}}>Forget saved email</button>}</div>}</Fields>
  {emailHint&&<p className="hint">{emailHint}</p>}
  {recover&&otpStep&&!password&&<button className="textbtn" disabled={cooldown>0||otpAttempts>=0&&cooldown>0} onClick={async()=>{if(cooldown>0)return;await browser().auth.resetPasswordForEmail(recoverEmail,{redirectTo:location.origin}).catch(()=>{});setOtpAttempts(0);setCooldown(60);setNotice('If an account exists for that email, a new 6-digit code has been sent.')}}>{cooldown>0?`Resend code in ${cooldown}s`:'Resend recovery code'}</button>}
  {!password&&<button className="textbtn" onClick={()=>{setRecover(!recover);setOtpStep(false);setOtpAttempts(0);setEmailHint('');setNotice('');setError('')}}>{recover?'Return to sign in':'Forgot password?'}</button>}

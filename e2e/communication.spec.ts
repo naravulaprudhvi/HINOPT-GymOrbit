@@ -47,3 +47,23 @@ test('member sends message in Communication Center, owner replies, archives, and
     await db.from('notification_jobs').delete().eq('gym_id', GYM1).ilike('message', `%${subj}%`)
   }
 })
+
+test('DEF-COMM-002: staff uses Contacts directory to search a member and open a conversation', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await signIn(page, 'staff1@example.test')
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Messages', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Communication Center' })).toBeVisible()
+  await page.getByRole('tab', { name: /Contacts/ }).click()
+  await expect(page.getByLabel('Search contacts')).toBeVisible()
+  await expect(page.getByLabel('Filter contacts')).toBeVisible()
+  const firstAction = page.locator('.record').first().getByRole('button', { name: /Message|Open chat/ })
+  await expect(firstAction).toBeVisible()
+  const actionText = await firstAction.textContent()
+  await firstAction.click()
+  if (actionText?.includes('Message')) {
+    await expect(page.getByRole('dialog', { name: 'New message' })).toBeVisible()
+    await page.getByRole('button', { name: 'Close' }).click()
+  } else {
+    await expect(page.getByRole('log')).toBeVisible()
+  }
+})
