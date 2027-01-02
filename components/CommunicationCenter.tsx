@@ -1,5 +1,5 @@
 'use client'
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { AlertCircle, Archive, ArrowDown, ArrowLeft, Bell, Check, ChevronUp, Clock, Megaphone, MessageSquare, Plus, RefreshCw, Search, Send, Users } from 'lucide-react'
 import { act, browser } from '@/lib/browser'
 import { formatDate, formatDateTime } from '@/lib/date'
@@ -223,7 +223,7 @@ export function CommunicationCenter(c: Context) {
       if (selectedIdRef.current !== cid) return
       if (me) { setError(friendlyCommError(me)); return }
       const desc = (data || []) as MessageRow[]
-      const asc = [...desc].reverse()
+      const asc = [...desc].reverse().map(m => ({ ...m, _status: 'sent' as const }))
       setMessages(asc)
       setHasOlder(desc.length === MSG_PAGE_SIZE)
       const last = asc[asc.length - 1]
@@ -605,7 +605,7 @@ export function CommunicationCenter(c: Context) {
         </div>
       ))}
     </article> : <div className={'go-chat-shell' + (mobileThreadOpen ? ' is-thread-open' : '')}>
-      <aside className="go-chat-sidebar" role="region" aria-label="Conversations">
+      <div className="go-chat-sidebar" role="region" aria-label="Conversations">
         <div className="go-chat-search">
           <label><Search size={14} /><input aria-label="Search conversations" placeholder="Search subject or member…" value={query} onChange={e => setQuery(e.target.value)} /></label>
           <select aria-label="Filter category" value={category} onChange={e => setCategory(e.target.value)}>
@@ -641,9 +641,9 @@ export function CommunicationCenter(c: Context) {
             </button>
           })}
         </div>
-      </aside>
+      </div>
 
-      <section className="go-chat-pane" aria-label="Conversation">
+      <div className="go-chat-pane" role="region" aria-label="Conversation">
         {!activeConv ? <Empty>Select a conversation or open Contacts to start a message.</Empty> : <>
           <div className="go-chat-header">
             <div className="go-chat-header-id">
@@ -666,7 +666,7 @@ export function CommunicationCenter(c: Context) {
               const showSep = currDay !== prevDay
               const isMine = myId ? m.sender_id === myId : m.sender_role === role
               const prevSameSender = idx > 0 && !showSep && messages[idx - 1].sender_id === m.sender_id
-              return <div key={m.client_key || m.id} style={{ display: 'contents' }}>
+              return <Fragment key={m.client_key || m.id}>
                 {showSep && <div className="comm-date-sep"><span>{currDay}</span></div>}
                 <div className={'go-bubble ' + (isMine ? 'is-mine' : 'is-theirs') + (prevSameSender ? ' is-grouped' : '') + (m._status === 'failed' ? ' is-failed' : '')}>
                   {!isMine && !prevSameSender && <small className="go-bubble-sender">{m.sender_role}</small>}
@@ -678,7 +678,7 @@ export function CommunicationCenter(c: Context) {
                     {m._status === 'failed' && <span className="comm-msg-state"><AlertCircle size={11} />Failed <button type="button" className="textbtn" onClick={() => m.client_key && void dispatchOptimisticMessage(m.conversation_id, m.body, m.client_key)}>Retry</button></span>}
                   </div>
                 </div>
-              </div>
+              </Fragment>
             })}
             <div ref={endRef} />
           </div>
@@ -689,7 +689,7 @@ export function CommunicationCenter(c: Context) {
             <button type="submit" className="primary" disabled={!draft.trim()}><Send size={15} />Send</button>
           </form>
         </>}
-      </section>
+      </div>
     </div>}
 
     {modal === 'new' && <Modal title="New message" close={() => setModal('')}>
