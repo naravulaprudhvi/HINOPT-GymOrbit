@@ -42,9 +42,8 @@ begin
       where p.conversation_id = dup.id
       on conflict (conversation_id, user_id) do update
         set last_read_at = case
-          when public.conversation_participants.last_read_at is null then excluded.last_read_at
-          when excluded.last_read_at is null then public.conversation_participants.last_read_at
-          else greatest(public.conversation_participants.last_read_at, excluded.last_read_at)
+          when public.conversation_participants.last_read_at is null or excluded.last_read_at is null then null
+          else least(public.conversation_participants.last_read_at, excluded.last_read_at)
         end;
 
       -- Guard against any accidental client_key collision across merged threads without deleting messages.
