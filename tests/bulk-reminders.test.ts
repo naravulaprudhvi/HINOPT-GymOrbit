@@ -218,4 +218,45 @@ describe('/api/reminders/bulk security & functional integration', () => {
     const { data: audits } = await svc.from('audit_logs').select('id').eq('gym_id', GYM1).eq('action', 'bulk_remind').order('created_at', { ascending: false }).limit(1)
     if (audits?.[0]) createdAuditIds.push(audits[0].id as string)
   })
+
+  it('supports previewOnly without mutating notification_jobs or audit_logs and respects search filter', async () => {
+    const ownerToken = await tokenFor('owner1@example.test')
+    const { data: target } = await svc
+      .from('member_directory')
+      .select('id,member_code')
+      .eq('gym_id', GYM1)
+      .eq('active', true)
+      .in('membership_status', ['expired', 'expiring', 'unpaid'])
+      .limit(1)
+    expect(target?.length).toBeGreaterThan(0)
+    const code = String(target![0].member_code)
+    const id = String(target![0].id)
+    const dedupeKey = `manual_renewal/${todayLocal}/${id}`
+
+    // Ensure clean dedupe state for this member
+    await svc.from('notification_jobs').delete().eq('gym_id', GYM1).eq('member_id', id).eq('dedupe', dedupeKey)
+
+    const { count: auditBefore } = await svc.from('audit_logs').select('id', { count: 'exact', head: true }).eq('gym_id', GYM1).eq('action', 'bulk_remind')
+    const previewRes = await POST(makeReq({
+      gym: GYM1,
+      kind: 'renewal',
+      selectAllEligible: true,
+      filter: 'all',
+      search: code,
+      previewOnly: true,
+    }, { token: ownerToken }))
+    expect(previewRes.status).toBe(200)
+    const preview = await previewRes.json() as { previewOnly: boolean; requested: number; eligible: number; willQueue: number; truncated: boolean; limit: number }
+    expect(preview.previewOnly).toBe(true)
+    expect(preview.requested).toBe(1)
+    expect(preview.eligible).toBe(1)
+    expect(preview.willQueue).toBe(1)
+    expect(preview.truncated).toBe(false)
+    expect(preview.limit).toBe(500)
+
+    const { count: auditAfter } = await svc.from('audit_logs').select('id', { count: 'exact', head: true }).eq('gym_id', GYM1).eq('action', 'bulk_remind')
+    expect(auditAfter).toBe(auditBefore)
+    const { count: jobsAfter } = await svc.from('notification_jobs').select('id', { count: 'exact', head: true }).eq('gym_id', GYM1).eq('member_id', id).eq('dedupe', dedupeKey)
+    expect(jobsAfter).toBe(0)
+  })
 })

@@ -8,6 +8,34 @@
 
 ---
 
+## FINAL BULK PREVIEW, `vc21` DEVICE INSTALL & REALTIME ACTIVATION PLAN (PR #4) — `2027-01-02T19:48+05:30` (IST)
+
+- **Targeted bulk-selection corrections (`app/api/reminders/bulk/route.ts`, `components/Directory.tsx`, `tests/bulk-reminders.test.ts`):**
+  - `selectAllEligible` now enforces **both** active membership `filter` and sanitized `search` criteria identically to the directory query.
+  - Added **`previewOnly: true`** server-verified pre-confirmation breakdown (`requested`, `eligible`, `willQueue`, `skippedIneligible`, `skippedDuplicate`, `truncated`, `limit: 500`); zero DB mutations on preview; Confirm button disabled when `willQueue === 0`.
+  - Explicit **500-recipient batch cap** (`days_remaining ASC, id ASC`) with UI truncation warning.
+  - Neutral non-debt wording for `unpaid` status (no asserted balance/debt amount without authoritative billing evidence).
+  - Structured partial-drain warning when `after()` hits its batch/time cap so remaining jobs are recovered by `/api/jobs`.
+- **Verification:** ESLint `0` · TypeScript `0` · Vitest **`12/12` files, `60/60` tests** · pgTAP **`52/52`** · Next.js & mobile Vite builds **PASS** · `npm audit --omit=dev`: **`0` vulnerabilities**.
+- **`Infinix X6851` non-destructive upgrade to `v2.5.0` (`versionCode 21`):**
+  - Installed verified signed APK (`SHA-256: 9EC0B28DFB9ED8E5F337288CF1716F93F002B6C9054FD2F7FBE6B25DE7A7709A`, cert `2e773b3c…`) via `adb install -r` → **`Success`** (`COLD` launch `1224ms`, `versionCode=21`, `versionName=2.5.0`).
+  - Note: Because `components/Directory.tsx` updated after `vc21` was built, a `vc22` Android build is recommended if the mobile APK must include the new pre-confirmation preview modal.
+- **Hosted Realtime migration (`supabase/migrations/202701020003_enable_realtime_comm.sql`) — READY, NOT APPLIED:**
+  - Idempotently adds only `public.conversations` & `public.messages` to `supabase_realtime`. Both tables enforce RLS (`rowsecurity = true`) and tenant-scoped `SELECT` policies. Zero schema/data changes.
+  - **Backup:** Record current publication tables (`SELECT schemaname, tablename FROM pg_publication_tables WHERE pubname = 'supabase_realtime';`).
+  - **Rollback SQL:** `alter publication supabase_realtime drop table public.messages; alter publication supabase_realtime drop table public.conversations;`
+- **Production `notification_jobs` backlog (30 pending rows — NOT modified):**
+  - Previously reported breakdown: `announcement`: `9` (`2026-12-31`), `diet`: `1` (`2026-12-30`), `payment`: `2` (`2026-12-25` & `2027-01-02`), `message`: `18` (`2027-01-02` `12:24–13:31 UTC`).
+  - Classification policy: review each row individually (never auto-expire solely on age; never mark cancelled/expired rows as `delivered`/`completed_at` without an explicit cancellation/superseded marker).
+- **Controlled deployment sequence (awaiting explicit authorization):**
+  1. Authorize applying `202701020003_enable_realtime_comm.sql` to `nikvnbzekwhcqgoshudo` and verify `pg_publication_tables`.
+  2. Authorize row-by-row reconciliation of the 30 pending `notification_jobs`.
+  3. Authorize merging PR #4 & deploying `v2.5.0` to Vercel (unlocks `/api/reminders/bulk`, `after()` push drain, and Hobby cron `/api/jobs`).
+  4. Run live two-account website ↔ Android Realtime chat, bulk reminder test, and 8-event push delivery matrix.
+  5. Optional `vc22` Android build + publish GitHub Release `v2.5.0`.
+
+---
+
 ## COMMUNICATION & BULK REMINDER FUNCTIONAL HARDENING COMPLETE (PR #4, `vc21`) — `2027-01-02T19:37+05:30` (IST)
 
 - **Dedicated `.go-chat-*` Communication Center (`components/CommunicationCenter.tsx`, `app/style.css`):**

@@ -4,12 +4,16 @@ import { uuid } from '@/lib/domain'
 import { caller, fail, privileged, sameOrigin } from '@/lib/server'
 import { drainPushJobs } from '@/lib/push-worker'
 
+const BULK_BATCH_LIMIT = 500
+
 const bulkSchema = z.object({
   gym: uuid,
   kind: z.enum(['renewal', 'payment', 'combined']),
-  memberIds: z.array(uuid).max(500).optional(),
+  memberIds: z.array(uuid).max(BULK_BATCH_LIMIT).optional(),
   selectAllEligible: z.boolean().optional(),
   filter: z.enum(['all', '0', '3', '7', 'expired', 'unpaid']).optional(),
+  search: z.string().trim().max(120).optional(),
+  previewOnly: z.boolean().optional(),
   message: z.string().trim().max(300).optional(),
 }).refine(v => Boolean(v.selectAllEligible) || (v.memberIds && v.memberIds.length > 0), {
   message: 'Select at least one member or enable selectAllEligible',
@@ -59,6 +63,8 @@ export async function POST(req: Request) {
     .select('id,full_name,active,membership_status,days_remaining,end_date,trainer_id')
     .eq('gym_id', body.gym)
 
+  const cleanSearch = (body.search || '').replace(/[^\p{L}\p{N} +\-]/gu, '').trim()
+
   if (body.selectAllEligible) {
     mq = mq.eq('active', true).in('membership_status', ['expiring', 'expired', 'unpaid'])
     if (body.filter === '0') mq = mq.eq('days_remaining', 0)
@@ -66,19 +72,25 @@ export async function POST(req: Request) {
     else if (body.filter === '7') mq = mq.gte('days_remaining', 1).lte('days_remaining', 7)
     else if (body.filter === 'expired') mq = mq.eq('membership_status', 'expired')
     else if (body.filter === 'unpaid') mq = mq.eq('membership_status', 'unpaid')
+    if (cleanSearch) {
+      mq = mq.or(['full_name', 'member_code', 'phone'].map(f => `${f}.ilike.%${cleanSearch}%`).join(','))
+    }
     if (role === 'trainer') mq = mq.eq('trainer_id', who.user.id)
-    mq = mq.limit(500)
+    mq = mq.order('days_remaining', { ascending: true }).order('id', { ascending: true }).limit(BULK_BATCH_LIMIT + 1)
   } else {
     mq = mq.in('id', Array.from(new Set(body.memberIds || [])))
   }
 
-  const { data: dirRows, error: de } = await mq
+  const { data: rawDirRows, error: de } = await mq
   if (de) return fail('Could not load members', 500)
 
+  const truncated = Boolean(body.selectAllEligible && (rawDirRows || []).length > BULK_BATCH_LIMIT)
+  const dirRows = truncated ? (rawDirRows || []).slice(0, BULK_BATCH_LIMIT) : (rawDirRows || [])
+
   const candidates = body.selectAllEligible
-    ? (dirRows || []).map(r => r.id as string)
+    ? dirRows.map(r => r.id as string)
     : Array.from(new Set(body.memberIds || []))
-  const byId = new Map((dirRows || []).map(r => [r.id as string, r]))
+  const byId = new Map(dirRows.map(r => [r.id as string, r]))
 
   // Unified daily dedupe keys match public.comm_command('send_renewal_reminder')!
   const renewalKeys = candidates.map(id => `manual_renewal/${todayLocal}/${id}`)
@@ -120,7 +132,7 @@ export async function POST(req: Request) {
     if (alreadyQueued.has(dedupe)) { skippedDuplicate++; continue }
 
     const defaultMsg = effectiveKind === 'payment'
-      ? `Payment reminder from ${gymRow.name}. Please open GymOrbit to complete your membership payment.`
+      ? `Payment status reminder from ${gymRow.name}. Please open GymOrbit to review your membership payment status.`
       : `Membership renewal reminder from ${gymRow.name}. Open GymOrbit to check your membership status.`
 
     toInsert.push({
@@ -129,6 +141,19 @@ export async function POST(req: Request) {
       kind: effectiveKind,
       dedupe,
       message: (body.message?.trim() || defaultMsg).slice(0, 300),
+    })
+  }
+
+  if (body.previewOnly) {
+    return Response.json({
+      previewOnly: true,
+      requested: candidates.length,
+      eligible: eligibleCount,
+      willQueue: toInsert.length,
+      skippedIneligible,
+      skippedDuplicate,
+      truncated,
+      limit: BULK_BATCH_LIMIT,
     })
   }
 
@@ -161,6 +186,9 @@ export async function POST(req: Request) {
     detail: JSON.stringify({
       kind: body.kind,
       selectAllEligible: Boolean(body.selectAllEligible),
+      filter: body.filter || 'all',
+      hasSearch: Boolean(cleanSearch),
+      truncated,
       requested: candidates.length,
       eligible: eligibleCount,
       queued,
@@ -177,7 +205,12 @@ export async function POST(req: Request) {
     try {
       after(async () => {
         try {
-          await drainPushJobs({ maxBatches: 15, maxMs: 20000 })
+          const drained = await drainPushJobs({ maxBatches: 15, maxMs: 20000 })
+          if (!drained.ok) {
+            console.error('[bulk-remind] partial drain failed; scheduled /api/jobs will recover', drained.error || drained.status)
+          } else if (drained.claimed < queued) {
+            console.warn(`[bulk-remind] drained ${drained.claimed}/${queued} immediately; remaining jobs will recover via /api/jobs`)
+          }
         } catch (err) {
           console.error('[bulk-remind] after() drain failed', (err as Error)?.name || 'Error')
         }
@@ -194,6 +227,8 @@ export async function POST(req: Request) {
     skippedIneligible,
     skippedDuplicate,
     failed,
+    truncated,
+    limit: BULK_BATCH_LIMIT,
     auditRecorded: !auditErr,
   })
 }
