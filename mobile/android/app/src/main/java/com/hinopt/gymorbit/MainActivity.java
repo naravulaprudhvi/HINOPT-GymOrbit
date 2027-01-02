@@ -233,7 +233,16 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public boolean hasRemotePushConfig() {
-            return true;
+            try (java.io.InputStream is = getAssets().open("public/runtime-config.js")) {
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[1024];
+                int n;
+                while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
+                String cfg = bos.toString("UTF-8");
+                return cfg.contains("\"oneSignalAppId\":\"") && !cfg.contains("\"oneSignalAppId\":\"\"");
+            } catch (Exception ignored) {
+                return false;
+            }
         }
 
         @JavascriptInterface
