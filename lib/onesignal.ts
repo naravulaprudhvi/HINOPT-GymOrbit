@@ -6,6 +6,7 @@ export interface OneSignalSendInput {
   body: string
   url?: string
   idempotencyKey?: string
+  androidChannelId?: string
 }
 
 export interface OneSignalSendResult {
@@ -89,6 +90,9 @@ export async function sendOneSignalNotification(input: OneSignalSendInput): Prom
   if (input.idempotencyKey) {
     payload.idempotency_key = input.idempotencyKey.slice(0, 64)
   }
+  if (input.androidChannelId) {
+    payload.android_channel_id = input.androidChannelId
+  }
 
   try {
     const res = await fetch('https://api.onesignal.com/notifications', {
@@ -100,10 +104,14 @@ export async function sendOneSignalNotification(input: OneSignalSendInput): Prom
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(7000),
     })
+    const text = await res.text()
     if (!res.ok) {
-      return { ok: false, error: `OneSignal HTTP ${res.status}` }
+      return { ok: false, error: `OneSignal HTTP ${res.status}: ${text.slice(0, 200)}` }
     }
-    const data = (await res.json()) as { id?: string }
+    const data = JSON.parse(text || '{}') as { id?: string; errors?: unknown }
+    if (!data.id && data.errors) {
+      return { ok: false, error: `OneSignal rejected: ${JSON.stringify(data.errors).slice(0, 200)}` }
+    }
     return { ok: true, id: data.id }
   } catch (err) {
     return { ok: false, error: (err as Error).message || 'OneSignal request failed.' }

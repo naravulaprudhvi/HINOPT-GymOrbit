@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { drainPushJobs, isNotificationAction, jobDeepLink, safeLockScreenBody } from '@/lib/push-worker'
+import { androidChannelForKind, drainPushJobs, isNotificationAction, jobDeepLink, safeLockScreenBody } from '@/lib/push-worker'
 import { GET, POST } from '@/app/api/jobs/route'
 
 describe('push-worker routing, privacy & action gating', () => {
@@ -82,5 +82,19 @@ describe('push-worker routing, privacy & action gating', () => {
     expect(failed.ok).toBe(false)
     expect(failed.claimed).toBe(12)
     expect(failCalls).toBe(2)
+  })
+
+  it('maps notification kinds to categorized Android notification channels', () => {
+    expect(androidChannelForKind('message')).toBe('go_messages')
+    expect(androidChannelForKind('renewal')).toBe('go_renewals')
+    expect(androidChannelForKind('expiry')).toBe('go_renewals')
+    expect(androidChannelForKind('renewal_request')).toBe('go_renewals')
+    expect(androidChannelForKind('announcement')).toBe('go_announcements')
+    expect(androidChannelForKind('closure')).toBe('go_announcements')
+    expect(androidChannelForKind('payment')).toBe('go_payments')
+    expect(androidChannelForKind('workout')).toBe('go_training')
+    expect(androidChannelForKind('diet')).toBe('go_training')
+    expect(androidChannelForKind('attendance')).toBe('go_attendance')
+    expect(androidChannelForKind('security')).toBe('go_system')
   })
 })

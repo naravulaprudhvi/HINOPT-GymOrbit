@@ -49,6 +49,16 @@ export function safeLockScreenBody(kind: string): string {
   return 'Open your gym workspace for an update.'
 }
 
+export function androidChannelForKind(kind: string): string {
+  if (kind === 'message') return 'go_messages'
+  if (kind === 'renewal' || kind === 'expiry' || kind === 'renewal_request') return 'go_renewals'
+  if (kind === 'announcement' || kind === 'closure') return 'go_announcements'
+  if (kind === 'payment') return 'go_payments'
+  if (kind === 'workout' || kind === 'diet') return 'go_training'
+  if (kind === 'attendance') return 'go_attendance'
+  return 'go_system'
+}
+
 export function jobDeepLink(kind: string, gymId: string, origin = process.env.APP_ORIGIN): string | undefined {
   if (!origin) return undefined
   const base = origin.replace(/\/$/, '')
@@ -109,8 +119,17 @@ export async function processPushJobs(): Promise<ProcessPushResult> {
     const active = m?.active && (m.gyms as unknown as { active: boolean })?.active
     let retry = false
     let deliveredViaOneSignal = false
+    let lastError: string | null = null
+    let providerMessageId: string | null = null
+    let finalStatus: 'provider_accepted' | 'failed' | 'undeliverable' | 'cancelled' = 'provider_accepted'
 
-    if (p?.enabled && active) {
+    if (!active) {
+      finalStatus = 'cancelled'
+      lastError = 'Inactive member or gym'
+    } else if (!p?.enabled) {
+      finalStatus = 'undeliverable'
+      lastError = 'Notifications disabled in user preferences'
+    } else {
       if (useOneSignal && m?.user_id) {
         const res = await sendOneSignalNotification({
           externalUserIds: [m.user_id],
@@ -118,11 +137,15 @@ export async function processPushJobs(): Promise<ProcessPushResult> {
           body: safeLockScreenBody(j.kind),
           url: jobDeepLink(j.kind, j.gym_id),
           idempotencyKey: `job-${j.id}`,
+          androidChannelId: androidChannelForKind(j.kind),
         })
         if (res.ok) {
           deliveredViaOneSignal = true
+          providerMessageId = res.id || null
         } else if (!res.skipped) {
           retry = true
+          lastError = (res.error || 'OneSignal delivery failed').slice(0, 240)
+          finalStatus = 'failed'
         }
       }
 
@@ -132,55 +155,85 @@ export async function processPushJobs(): Promise<ProcessPushResult> {
           .select('*')
           .eq('gym_id', j.gym_id)
           .eq('member_id', j.member_id)
-        if (se) continue
-        for (const sub of subs) {
-          const { data: sent, error: le } = await db
-            .from('notification_logs')
-            .select('id')
-            .eq('job_id', j.id)
-            .eq('subscription_id', sub.id)
-            .maybeSingle()
-          if (le) {
-            retry = true
-            continue
-          }
-          if (sent) continue
-          let outcome = 'accepted'
-          try {
-            if (!validEndpoint(sub.endpoint)) throw Object.assign(Error(), { statusCode: 410 })
-            const details = webpush.generateRequestDetails(
-              sub.subscription,
-              JSON.stringify({ tag: j.id }),
-              { TTL: 1800 },
-            )
-            const resp = await fetch(details.endpoint, {
-              method: 'POST',
-              headers: details.headers as Record<string, string>,
-              body: details.body ? new Uint8Array(details.body).buffer : undefined,
-              redirect: 'error',
-              signal: AbortSignal.timeout(5000),
-            })
-            if (!resp.ok) throw Object.assign(Error('Push service unavailable'), { statusCode: resp.status })
-          } catch (err) {
-            const status = (err as { statusCode?: number }).statusCode
-            if (status === 404 || status === 410) {
-              await db.from('push_subscriptions').delete().eq('id', sub.id)
-              outcome = 'expired'
-            } else {
+        if (se) {
+          lastError = 'Failed to load push subscriptions'
+          finalStatus = 'failed'
+          retry = true
+        } else if (!subs.length && !m?.user_id) {
+          finalStatus = 'undeliverable'
+          lastError = 'No login account or push subscription'
+          retry = false
+        } else {
+          for (const sub of subs) {
+            const { data: sent, error: le } = await db
+              .from('notification_logs')
+              .select('id')
+              .eq('job_id', j.id)
+              .eq('subscription_id', sub.id)
+              .maybeSingle()
+            if (le) {
               retry = true
+              finalStatus = 'failed'
               continue
             }
+            if (sent) continue
+            let outcome = 'accepted'
+            try {
+              if (!validEndpoint(sub.endpoint)) throw Object.assign(Error(), { statusCode: 410 })
+              const details = webpush.generateRequestDetails(
+                sub.subscription,
+                JSON.stringify({ tag: j.id }),
+                { TTL: 1800 },
+              )
+              const resp = await fetch(details.endpoint, {
+                method: 'POST',
+                headers: details.headers as Record<string, string>,
+                body: details.body ? new Uint8Array(details.body).buffer : undefined,
+                redirect: 'error',
+                signal: AbortSignal.timeout(5000),
+              })
+              if (!resp.ok) throw Object.assign(Error('Push service unavailable'), { statusCode: resp.status })
+            } catch (err) {
+              const status = (err as { statusCode?: number }).statusCode
+              if (status === 404 || status === 410) {
+                await db.from('push_subscriptions').delete().eq('id', sub.id)
+                outcome = 'expired'
+              } else {
+                retry = true
+                finalStatus = 'failed'
+                lastError = `WebPush HTTP ${status || 'error'}`
+                continue
+              }
+            }
+            const logged = await db
+              .from('notification_logs')
+              .insert({ gym_id: j.gym_id, job_id: j.id, subscription_id: sub.id, outcome })
+            if (logged.error) {
+              retry = true
+              finalStatus = 'failed'
+            }
           }
-          const logged = await db
-            .from('notification_logs')
-            .insert({ gym_id: j.gym_id, job_id: j.id, subscription_id: sub.id, outcome })
-          if (logged.error) retry = true
         }
       }
     }
 
-    if (!retry) {
-      await db.from('notification_jobs').update({ completed_at: new Date().toISOString() }).eq('id', j.id)
+    if (retry) {
+      await db.from('notification_jobs').update({
+        status: 'failed',
+        last_error: lastError,
+        updated_at: new Date().toISOString(),
+      }).eq('id', j.id)
+      console.warn('[push-worker] job failed; will retry', { id: j.id, kind: j.kind, error: lastError })
+    } else {
+      await db.from('notification_jobs').update({
+        status: finalStatus,
+        last_error: lastError,
+        provider_message_id: providerMessageId,
+        completed_at: finalStatus === 'provider_accepted' ? new Date().toISOString() : null,
+        cancelled_at: finalStatus === 'cancelled' ? new Date().toISOString() : null,
+        cancel_reason: finalStatus === 'cancelled' ? lastError : null,
+        updated_at: new Date().toISOString(),
+      }).eq('id', j.id)
     }
   }
 
