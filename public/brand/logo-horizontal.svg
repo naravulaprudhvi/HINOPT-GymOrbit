@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="180" height="40" viewBox="0 0 180 40" fill="none" role="img" aria-label="Hinopt GymOrbit">
-  <rect width="40" height="40" rx="10" fill="#0F5C47"/>
+  <rect width="40" height="40" rx="10" fill="#102C25"/>
   <path d="M29 14.5A11 11 0 1 0 31 20H21" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round"/>
-  <circle cx="29.5" cy="11.5" r="3" fill="#5CE0B3"/>
-  <text x="50" y="21" font-family="Inter,system-ui,-apple-system,sans-serif" font-size="19" font-weight="750" letter-spacing="-0.6" fill="#101916">GymOrbit</text>
+  <circle cx="29.5" cy="11.5" r="3" fill="#68DFAB"/>
+  <text x="50" y="21" font-family="'Plus Jakarta Sans',Inter,system-ui,-apple-system,sans-serif" font-size="19" font-weight="700" letter-spacing="-0.6" fill="#102C25">GymOrbit</text>
   <text x="50" y="33" font-family="Inter,system-ui,-apple-system,sans-serif" font-size="10" font-weight="500" letter-spacing="0.4" fill="#4C5D55">by Hinopt</text>
 </svg>

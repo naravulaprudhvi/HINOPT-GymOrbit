@@ -6,9 +6,9 @@ import {Eye,EyeOff,X} from 'lucide-react'
 import type {Field} from '@/lib/model'
 export function LogoMark({size=36}:{size?:number}){
  return <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true">
-  <rect width="40" height="40" rx="10" fill="#0F5C47"/>
+  <rect width="40" height="40" rx="10" fill="#102C25"/>
   <path d="M29 14.5A11 11 0 1 0 31 20H21" stroke="#FFFFFF" strokeWidth="3.2" strokeLinecap="round"/>
-  <circle cx="29.5" cy="11.5" r="3" fill="#5CE0B3"/>
+  <circle cx="29.5" cy="11.5" r="3" fill="#68DFAB"/>
  </svg>
 }
 export function Brand(){return <span className="brand"><span className="logo-svg"><LogoMark size={36}/></span><span>GymOrbit<small>by Hinopt</small></span></span>}
@@ -28,7 +28,7 @@ export function Fields({fields,submit,label='Save',children}:{fields:Field[];sub
 export function Modal({title,close,children}:{title:string;close:()=>void;children:React.ReactNode}){const ref=useRef<HTMLDialogElement>(null);useEffect(()=>{const d=ref.current;d?.showModal();return()=>d?.close()},[]);return <dialog ref={ref} onCancel={close}><div className="split"><h2>{title}</h2><button aria-label="Close" onClick={close}><X size={18}/></button></div>{children}</dialog>}
 export function Qr({value,label}:{value:string;label:string}){const [url,set]=useState('');useEffect(()=>{let live=true;QRCode.toDataURL(value,{width:260,margin:3}).then(v=>{if(live)set(v)});return()=>{live=false}},[value]);return url?<Image unoptimized width={260} height={260} className="qr" alt={label} src={url}/>:null}
 export function Scanner({onRead}:{onRead:(text:string)=>void}){const [err,set]=useState('');const callback=useRef(onRead);useEffect(()=>{callback.current=onRead},[onRead]);useEffect(()=>{let closed=false;let stop:undefined|(()=>Promise<void>);(async()=>{try{const {Html5Qrcode}=await import('html5-qrcode');if(closed)return;const scanner=new Html5Qrcode('camera');let read=false;await scanner.start({facingMode:'environment'},{fps:6,qrbox:190},v=>{if(!read){read=true;callback.current(v)}},()=>{});stop=()=>scanner.stop();if(closed)await stop()}catch{if(!closed)set('Camera unavailable. Check browser camera permissions.')}})();return()=>{closed=true;if(stop)void stop().catch(()=>{})}},[]);return <><div id="camera"/>{err&&<p role="alert">{err}</p>}</>}
-export function Pill({value}:{value:string}){return <span className={'pill '+value}>{value}</span>}
+export function Pill({value}:{value:string}){return <span className={'pill '+value}>{value.replace(/_/g,' ')}</span>}
 export function Empty({children}:{children:React.ReactNode}){return <p className="empty">{children}</p>}
 export function Skeleton({rows=3,label='Loading…'}:{rows?:number;label?:string}){return <div className="skeleton-stack" aria-busy="true" aria-label={label}>{Array.from({length:rows}).map((_,i)=><div key={i} className="skeleton row"/>)}</div>}
 

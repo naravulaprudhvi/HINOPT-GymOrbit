@@ -17,13 +17,13 @@ const config: CapacitorConfig = {
     ],
   },
   android: {
-    backgroundColor: '#0F5C47',
+    backgroundColor: '#102C25',
     allowMixedContent: false,
     captureInput: true,
     webContentsDebuggingEnabled: false,
   },
   ios: {
-    backgroundColor: '#0F5C47',
+    backgroundColor: '#102C25',
     contentInset: 'automatic',
     scheme: 'HinoptGymOrbit',
     scrollEnabled: true,
