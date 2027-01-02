@@ -1,6 +1,6 @@
 'use client'
 import {Suspense,lazy,useEffect,useState} from 'react'
-import {Activity,ArrowRight,Bell,CalendarCheck,ChevronDown,CircleDollarSign,ClipboardList,ContactRound,CreditCard,Dumbbell,Home,LayoutDashboard,LogOut,Menu,MessageSquare,Moon,MoreHorizontal,PanelLeftClose,PanelLeftOpen,RefreshCw,Settings,Shield,Sun,Users} from 'lucide-react'
+import {Activity,ArrowRight,CalendarCheck,ChevronDown,CircleDollarSign,ClipboardList,ContactRound,CreditCard,Dumbbell,Home,LayoutDashboard,LogOut,Menu,MessageSquare,Moon,MoreHorizontal,PanelLeftClose,PanelLeftOpen,RefreshCw,Settings,Shield,Sun,Users} from 'lucide-react'
 import type {Session} from '@supabase/supabase-js'
 import {apiUrl,browser} from '@/lib/browser'
 import {validateEmail,validateStrongPassword} from '@/lib/email'
@@ -14,9 +14,9 @@ const WhatsAppSimulator=lazy(()=>import('./WhatsAppSimulator').then(m=>({default
 const AttendanceDesk=lazy(()=>import('./AttendanceDesk').then(m=>({default:m.AttendanceDesk})))
 const WorkoutDesk=lazy(()=>import('./WorkoutDesk').then(m=>({default:m.WorkoutDesk})))
 const CommunicationCenter=lazy(()=>import('./CommunicationCenter').then(m=>({default:m.CommunicationCenter})))
-const sections=[['overview','Overview',LayoutDashboard],['members','Members',Users],['renewals','Renewal queue',RefreshCw],['payments','Payments & Receipts',CircleDollarSign],['attendance','Attendance',CalendarCheck],['plans','Membership plans',ClipboardList],['card','Membership card',CreditCard],['training','Training plans',Dumbbell],['messages','Messages',MessageSquare],['simulator','WhatsApp demo',MessageSquare],['notifications','Notifications',Bell],['settings','Gym settings',Settings],['profile','Profile',ContactRound],['admin','Platform admin',Shield]] as const
-const navGroups:[string,string[]][]=[['Daily operations',['overview','members','renewals','attendance','card']],['Billing & plans',['payments','plans']],['Coaching',['training']],['Messaging',['messages','simulator','notifications']],['Account & setup',['settings','profile','admin']]]
-const roles:Record<Role,string[]>={owner:['overview','members','renewals','payments','attendance','plans','training','messages','simulator','notifications','settings'],staff:['overview','members','renewals','payments','attendance','plans','messages','simulator'],trainer:['members','attendance','training','messages'],member:['card','attendance','payments','training','messages','simulator','notifications','profile'],admin:['admin']}
+const sections=[['overview','Overview',LayoutDashboard],['members','Members',Users],['renewals','Renewal queue',RefreshCw],['payments','Payments & Receipts',CircleDollarSign],['attendance','Attendance',CalendarCheck],['plans','Membership plans',ClipboardList],['card','Membership card',CreditCard],['training','Training plans',Dumbbell],['messages','Messages',MessageSquare],['simulator','WhatsApp demo',MessageSquare],['settings','Gym settings',Settings],['profile','Profile',ContactRound],['admin','Platform admin',Shield]] as const
+const navGroups:[string,string[]][]=[['Daily operations',['overview','members','renewals','attendance','card']],['Billing & plans',['payments','plans']],['Coaching',['training']],['Messaging',['messages','simulator']],['Account & setup',['settings','profile','admin']]]
+const roles:Record<Role,string[]>={owner:['overview','members','renewals','payments','attendance','plans','training','messages','simulator','settings'],staff:['overview','members','renewals','payments','attendance','plans','messages','simulator'],trainer:['members','attendance','training','messages'],member:['card','attendance','payments','training','messages','simulator','profile'],admin:['admin']}
 export default function Workspace(){
  const [session,setSession]=useState<Session|null>(null),[ready,setReady]=useState(false),[gyms,setGyms]=useState<Gym[]>([]),[access,setAccess]=useState<Record<string,Role>>({}),[gymId,selectGym]=useState(''),[view,setView]=useState(''),[focus,setFocus]=useState(''),[rev,setRev]=useState(0),[notice,setNotice]=useState(''),[error,setError]=useState(''),[dark,setDark]=useState(false),[menu,setMenu]=useState(false),[collapsed,setCollapsed]=useState(false),[authBusy,setAuthBusy]=useState(false),[password,setPassword]=useState(false),[recover,setRecover]=useState(false)
  const [otpStep,setOtpStep]=useState(false),[recoverEmail,setRecoverEmail]=useState(''),[otpAttempts,setOtpAttempts]=useState(0),[cooldown,setCooldown]=useState(0),[emailHint,setEmailHint]=useState(''),[rememberEmail,setRememberEmail]=useState(false),[savedEmail,setSavedEmail]=useState('')
@@ -86,7 +86,7 @@ export default function Workspace(){
   })()
   return()=>{live=false;clearTimeout(timer)}
  },[user,rev])
- useEffect(()=>{queueMicrotask(()=>{const p=new URLSearchParams(location.search);const v=p.get('view');setView(v==='membership'?'card':v==='renew'?'payments':v==='receipts'?'payments':v||'');setFocus(p.get('receipt')||p.get('entrance')||(v==='renew'?'new':v==='receipts'?'receipts':''))})},[])
+ useEffect(()=>{queueMicrotask(()=>{const p=new URLSearchParams(location.search);const v=p.get('view');setView(v==='membership'?'card':v==='renew'?'payments':v==='receipts'?'payments':v==='notifications'?'messages':v||'');setFocus(p.get('receipt')||p.get('entrance')||(v==='renew'?'new':v==='receipts'?'receipts':v==='notifications'?'announcements':''))})},[])
  useEffect(()=>{
   if(!menu)return
   const prev=document.body.style.overflow
@@ -103,8 +103,8 @@ export default function Workspace(){
   document.title=(sectionTitle?sectionTitle+' | ':'')+'Hinopt GymOrbit'
  },[ready,session,password,recover,current])
  function go(v:string,id=''){
-  const target=v==='receipts'?'payments':v
-  const nextFocus=v==='receipts'?(id||'receipts'):id
+  const target=v==='receipts'?'payments':v==='notifications'?'messages':v
+  const nextFocus=v==='receipts'?(id||'receipts'):v==='notifications'?'announcements':id
   setView(target);setFocus(nextFocus);setNotice('');setError('');setMenu(false)
  }
  useEffect(()=>{

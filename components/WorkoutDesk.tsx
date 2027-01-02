@@ -52,8 +52,10 @@ function normalizeDays(raw:Record<string,unknown>[]):WorkoutDay[]{
 }
 
 export function WorkoutDesk(c:Context){
-  const {gym,role,run,revision}=c
+  const {gym,role,go,run,revision}=c
   const owner=role==='owner',trainer=role==='trainer',member=role==='member'
+  const [liveMode,setLiveMode]=useState(false)
+  const [liveExIdx,setLiveExIdx]=useState(0)
   const [tab,setTab]=useState<'plans'|'templates'|'diet'|'progress'>('plans')
   const [members,setMembers]=useState<Member[]>([])
   const [trainers,setTrainers]=useState<StaffInfo[]>([])
@@ -114,8 +116,8 @@ export function WorkoutDesk(c:Context){
     const id=setInterval(tick,500)
     return()=>clearInterval(id)
   },[timerRunning,timerEndAt])
-  const startTimer=(seconds:number)=>{const s=Math.max(1,seconds);setTimerSec(s);setTimerTotal(Math.max(timerTotal,s));setTimerEndAt(Date.now()+s*1000);setTimerRunning(true)}
-  const pauseTimer=()=>{if(timerEndAt!==null)setTimerSec(Math.max(0,Math.ceil((timerEndAt-Date.now())/1000)));setTimerRunning(false);setTimerEndAt(null)}
+  const startTimer=useCallback((seconds:number)=>{const s=Math.max(1,seconds);setTimerSec(s);setTimerTotal(prev=>Math.max(prev,s));setTimerEndAt(Date.now()+s*1000);setTimerRunning(true)},[])
+  const pauseTimer=useCallback(()=>{if(timerEndAt!==null)setTimerSec(Math.max(0,Math.ceil((timerEndAt-Date.now())/1000)));setTimerRunning(false);setTimerEndAt(null)},[timerEndAt])
 
   const load=useCallback(async()=>{
     setBusy(true);setError('')
@@ -263,82 +265,122 @@ export function WorkoutDesk(c:Context){
         <article>
           <div className="split">
             <div><h2>{myActivePlan.title}</h2><small>{myActivePlan.goal} · {myActivePlan.experience_level} · {myActivePlan.weekly_days} days/week · {formatDate(myActivePlan.start_date,tz)}{myActivePlan.end_date?' to '+formatDate(myActivePlan.end_date,tz):''}</small></div>
-            <Pill value={myActivePlan.status||'active'}/>
+            <div className="actions">
+              <Pill value={myActivePlan.status||'active'}/>
+              <button type="button" className="subtle" onClick={()=>go('messages')}>Message trainer</button>
+            </div>
           </div>
           {myActivePlan.feedback&&<div className="notice"><strong>Trainer note:</strong> {myActivePlan.feedback}</div>}
           <div className="wk-strip" role="tablist" aria-label="Workout week">
-            {memberSchedule.map(d=><button key={d.day} role="tab" aria-selected={memberDay===d.day} className={(memberDay===d.day?'selected':'')+(!d.rest_day?' has-data':'')} onClick={()=>setMemberDay(d.day)}><span>{d.day.slice(0,3)}</span><i className="wk-dot" aria-hidden="true"/></button>)}
+            {memberSchedule.map(d=><button key={d.day} role="tab" aria-selected={memberDay===d.day} className={(memberDay===d.day?'selected':'')+(!d.rest_day?' has-data':'')} onClick={()=>{setMemberDay(d.day);setLiveMode(false);setLiveExIdx(0)}}><span>{d.day.slice(0,3)}</span><i className="wk-dot" aria-hidden="true"/></button>)}
           </div>
-          {activeDayObj&&(activeDayObj.rest_day?<Empty>{activeDayObj.day}: {activeDayObj.focus} (Rest day)</Empty>:<>
-            <div className="split">
-              <div><h3>{activeDayObj.day} — {activeDayObj.focus}</h3><small>{activeDayObj.duration_minutes} min · {activeDayObj.exercises.length} exercises · {sessionExercises.filter(s=>s.completed).length}/{activeDayObj.exercises.length} completed</small></div>
-            </div>
-            {(activeDayObj.warmup||activeDayObj.notes)&&<details className="section-details"><summary>Warm-up &amp; instructions</summary>{activeDayObj.warmup&&<p><b>Warm-up:</b> {activeDayObj.warmup}</p>}{activeDayObj.notes&&<p>{activeDayObj.notes}</p>}</details>}
-            <div className="rest-timer-card">
-              <div className="timer-ring" role="timer" aria-label={`Rest timer ${timerSec} seconds remaining`} style={{width:62,height:62}}>
-                <svg width={62} height={62} viewBox="0 0 62 62">
-                  <circle cx={31} cy={31} r={27} fill="none" stroke="var(--line)" strokeWidth={5}/>
-                  <circle className="timer-ring-progress" cx={31} cy={31} r={27} fill="none" strokeWidth={5} strokeDasharray={2*Math.PI*27} strokeDashoffset={2*Math.PI*27*(1-(timerTotal>0&&timerSec>0?Math.min(1,timerSec/timerTotal):0))} strokeLinecap="round" transform="rotate(-90 31 31)"/>
-                </svg>
-                <span>{timerSec}s</span>
-              </div>
-              <div style={{flex:1,minWidth:110}}><b>Rest timer</b><small>{timerRunning?'Counting down':timerSec>0?'Paused':'Ready'}</small></div>
-              <div className="actions">
-                <button type="button" onClick={()=>timerRunning?pauseTimer():startTimer(timerSec>0?timerSec:60)}>{timerRunning?<><Pause size={13}/>Pause</>:<><Play size={13}/>{timerSec>0?'Resume':'Start'}</>}</button>
-                <button type="button" onClick={()=>startTimer(timerSec+15)}>+15s</button>
-                <button type="button" onClick={()=>{pauseTimer();setTimerSec(60);setTimerTotal(60)}}><RotateCcw size={13}/>Reset</button>
-                {timerSec>0&&<button type="button" className="subtle" onClick={()=>{pauseTimer();setTimerSec(0)}}>Skip</button>}
-              </div>
-            </div>
-            {activeDayObj.exercises.map((ex,idx)=>{
-              const state=sessionExercises[idx]||{order:ex.order,name:ex.name,completed:false,actual_sets:ex.sets||'',actual_reps:ex.reps||'',actual_weight:ex.weight||'',completed_sets:buildInitialSets(ex)}
-              const sets=Array.isArray(state.completed_sets)&&state.completed_sets.length>0?state.completed_sets:buildInitialSets(ex)
-              const doneSets=sets.filter(st=>st.completed).length
-              const updateSet=(sIdx:number,patch:Partial<SetEntry>)=>{
-                setSessionExercises(prev=>prev.map((item,j)=>{
-                  if(j!==idx)return item
-                  const base=Array.isArray(item.completed_sets)&&item.completed_sets.length>0?item.completed_sets:buildInitialSets(ex)
-                  const nextSets=base.map((st,k)=>k===sIdx?{...st,...patch}:st)
-                  const allDone=nextSets.every(st=>st.completed)
-                  const lastDone=nextSets.filter(st=>st.completed).slice(-1)[0]||nextSets[0]
-                  return {...item,completed_sets:nextSets,completed:allDone,actual_sets:String(nextSets.filter(st=>st.completed).length||nextSets.length),actual_reps:lastDone?.actual_reps||item.actual_reps,actual_weight:lastDone?.weight||item.actual_weight}
-                }))
-              }
-              return <details className="ex-card" key={idx} open={!state.completed}>
-                <summary>
-                  <span className={'ex-num'+(state.completed?' done':'')}>{String(ex.order).padStart(2,'0')}</span>
-                  <div style={{flex:1,minWidth:0}}><b>{ex.name}</b><small>{ex.muscle_group} · Target: {ex.sets||'—'} × {ex.reps||'—'} · {doneSets}/{sets.length} sets{ex.rest_seconds?` · Rest ${ex.rest_seconds}s`:''}</small></div>
-                  <span className={state.completed?'pill completed':'pill neu'}>{state.completed?'Done':'Pending'}</span>
-                </summary>
-                <div className="ex-card-body">
-                  {ex.instructions&&<small>{ex.instructions}</small>}
-                  <div className="scroll">
-                    <table className="set-table">
-                      <thead><tr><th>Set</th><th>Target</th><th>Actual reps</th><th>Weight (kg)</th><th>Done</th></tr></thead>
-                      <tbody>{sets.map((st,sIdx)=><tr key={st.set_number}>
-                        <td><b>{st.set_number}</b></td>
-                        <td><small>{st.target_reps}</small></td>
-                        <td><input aria-label={`Set ${st.set_number} reps for ${ex.name}`} value={st.actual_reps} onChange={e=>updateSet(sIdx,{actual_reps:e.target.value})}/></td>
-                        <td><input aria-label={`Set ${st.set_number} weight for ${ex.name}`} placeholder="kg" value={st.weight} onChange={e=>updateSet(sIdx,{weight:e.target.value})}/></td>
-                        <td><input type="checkbox" aria-label={`Complete set ${st.set_number} for ${ex.name}`} checked={st.completed} onChange={e=>updateSet(sIdx,{completed:e.target.checked})}/></td>
-                      </tr>)}</tbody>
-                    </table>
+          {activeDayObj&&(activeDayObj.rest_day?<Empty>{activeDayObj.day}: {activeDayObj.focus} — enjoy your rest &amp; recovery day.</Empty>:(()=>{
+            const completedCount=sessionExercises.filter(s=>s.completed).length
+            const totalEx=activeDayObj.exercises.length
+            const totalSets=activeDayObj.exercises.reduce((sum,ex)=>sum+(Number.parseInt(String(ex.sets||'3'),10)||3),0)
+            const pct=totalEx>0?Math.round((completedCount/totalEx)*100):0
+            const clampedIdx=Math.min(Math.max(0,liveExIdx),Math.max(0,totalEx-1))
+            const activeEx=activeDayObj.exercises[clampedIdx]
+            const activeState=activeEx?(sessionExercises[clampedIdx]||{order:activeEx.order,name:activeEx.name,completed:false,actual_sets:activeEx.sets||'',actual_reps:activeEx.reps||'',actual_weight:activeEx.weight||'',completed_sets:buildInitialSets(activeEx)}):null
+            const activeSets=activeEx&&activeState?(Array.isArray(activeState.completed_sets)&&activeState.completed_sets.length>0?activeState.completed_sets:buildInitialSets(activeEx)):[]
+            const updateSet=(exIdx:number,ex:WorkoutExercise,sIdx:number,patch:Partial<SetEntry>)=>{
+              setSessionExercises(prev=>prev.map((item,j)=>{
+                if(j!==exIdx)return item
+                const base=Array.isArray(item.completed_sets)&&item.completed_sets.length>0?item.completed_sets:buildInitialSets(ex)
+                const nextSets=base.map((st,k)=>k===sIdx?{...st,...patch}:st)
+                const allDone=nextSets.every(st=>st.completed)
+                const lastDone=nextSets.filter(st=>st.completed).slice(-1)[0]||nextSets[0]
+                return {...item,completed_sets:nextSets,completed:allDone,actual_sets:String(nextSets.filter(st=>st.completed).length||nextSets.length),actual_reps:lastDone?.actual_reps||item.actual_reps,actual_weight:lastDone?.weight||item.actual_weight}
+              }))
+            }
+            if(!liveMode){
+              return <>
+                <div className="wk-today-hero">
+                  <div>
+                    <small className="wk-today-eyebrow">{activeDayObj.day}</small>
+                    <h3>{activeDayObj.focus}</h3>
+                    <small>{totalEx} {totalEx===1?'exercise':'exercises'} · {totalSets} prescribed {totalSets===1?'set':'sets'} · ~{activeDayObj.duration_minutes||45} min</small>
+                    <div className="breakdown-track" style={{marginTop:8}} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`Today's workout progress: ${pct}%`}>
+                      <div className="breakdown-fill" style={{width:`${pct}%`}}/>
+                    </div>
                   </div>
+                  <button type="button" className="primary" onClick={()=>{const nextPending=sessionExercises.findIndex(s=>!s.completed);setLiveExIdx(nextPending>=0?nextPending:0);setLiveMode(true)}}><Play size={15}/>{completedCount>0&&completedCount<totalEx?'Resume workout':completedCount===totalEx&&totalEx>0?'Review workout':'Start workout'}</button>
+                </div>
+                {(activeDayObj.warmup||activeDayObj.notes)&&<details className="section-details"><summary>Warm-up &amp; instructions</summary>{activeDayObj.warmup&&<p><b>Warm-up:</b> {activeDayObj.warmup}</p>}{activeDayObj.notes&&<p>{activeDayObj.notes}</p>}</details>}
+                <div className="wk-overview-list" role="list" aria-label="Today's exercises">
+                  {activeDayObj.exercises.map((ex,idx)=>{
+                    const st=sessionExercises[idx]
+                    const done=Boolean(st?.completed)
+                    return <button key={idx} type="button" className="listrow wk-overview-row" onClick={()=>{setLiveExIdx(idx);setLiveMode(true)}}>
+                      <span className={'ex-num'+(done?' done':'')}>{String(ex.order||idx+1).padStart(2,'0')}</span>
+                      <span style={{flex:1,minWidth:0,textAlign:'left'}}><b>{ex.name}</b><small>{ex.muscle_group||'General'} · {ex.sets||'3'} × {ex.reps||'10'}{ex.rest_seconds?` · Rest ${ex.rest_seconds}s`:''}</small></span>
+                      <span className={done?'pill completed':'pill neu'}>{done?'Done':'Start'}</span>
+                    </button>
+                  })}
+                </div>
+              </>
+            }
+            return <>
+              <div className="split" style={{marginTop:8}}>
+                <button type="button" className="subtle" onClick={()=>setLiveMode(false)}>← Overview</button>
+                <small><b>Exercise {clampedIdx+1} of {totalEx}</b> · {completedCount}/{totalEx} done</small>
+              </div>
+              <div className="breakdown-track" style={{marginBottom:12}} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`Workout progress: ${pct}%`}>
+                <div className="breakdown-fill" style={{width:`${pct}%`}}/>
+              </div>
+              <div className="rest-timer-card">
+                <div className="timer-ring" role="timer" aria-label={`Rest timer ${timerSec} seconds remaining`} style={{width:56,height:56}}>
+                  <svg width={56} height={56} viewBox="0 0 62 62">
+                    <circle cx={31} cy={31} r={27} fill="none" stroke="var(--line)" strokeWidth={5}/>
+                    <circle className="timer-ring-progress" cx={31} cy={31} r={27} fill="none" strokeWidth={5} strokeDasharray={2*Math.PI*27} strokeDashoffset={2*Math.PI*27*(1-(timerTotal>0&&timerSec>0?Math.min(1,timerSec/timerTotal):0))} strokeLinecap="round" transform="rotate(-90 31 31)"/>
+                  </svg>
+                  <span>{timerSec}s</span>
+                </div>
+                <div style={{flex:1,minWidth:96}}><b>Rest timer</b><small>{timerRunning?'Counting down':timerSec>0?'Paused':'Ready'}</small></div>
+                <div className="actions">
+                  <button type="button" onClick={()=>timerRunning?pauseTimer():startTimer(timerSec>0?timerSec:(activeEx?.rest_seconds||60))}>{timerRunning?<><Pause size={13}/>Pause</>:<><Play size={13}/>{timerSec>0?'Resume':'Start'}</>}</button>
+                  <button type="button" onClick={()=>startTimer(timerSec+15)}>+15s</button>
+                  {timerSec>0&&<button type="button" className="subtle" onClick={()=>{pauseTimer();setTimerSec(0)}}>Skip</button>}
+                </div>
+              </div>
+              {activeEx&&activeState&&<div className="wk-live-card">
+                <div className="split">
+                  <div>
+                    <h3>{activeEx.name}</h3>
+                    <small>{activeEx.muscle_group||'General'} · Target: {activeEx.sets||'3'} × {activeEx.reps||'10'}{activeEx.rest_seconds?` · Rest ${activeEx.rest_seconds}s`:''}</small>
+                  </div>
+                  <span className={activeState.completed?'pill completed':'pill neu'}>{activeState.completed?'Done':'In progress'}</span>
+                </div>
+                {activeEx.instructions&&<p className="hint">{activeEx.instructions}</p>}
+                <div className="scroll">
+                  <table className="set-table">
+                    <thead><tr><th>Set</th><th>Target</th><th>Reps</th><th>kg</th><th style={{textAlign:'center'}}>Done</th></tr></thead>
+                    <tbody>{activeSets.map((st,sIdx)=><tr key={st.set_number}>
+                      <td><b>{st.set_number}</b></td>
+                      <td><small>{st.target_reps}</small></td>
+                      <td><input aria-label={`Set ${st.set_number} reps for ${activeEx.name}`} value={st.actual_reps} onChange={e=>updateSet(clampedIdx,activeEx,sIdx,{actual_reps:e.target.value})}/></td>
+                      <td><input aria-label={`Set ${st.set_number} weight for ${activeEx.name}`} placeholder="kg" value={st.weight} onChange={e=>updateSet(clampedIdx,activeEx,sIdx,{weight:e.target.value})}/></td>
+                      <td style={{textAlign:'center'}}><input type="checkbox" aria-label={`Complete set ${st.set_number} for ${activeEx.name}`} checked={st.completed} onChange={e=>{updateSet(clampedIdx,activeEx,sIdx,{completed:e.target.checked});if(e.target.checked&&activeEx.rest_seconds){setTimerTotal(activeEx.rest_seconds);startTimer(activeEx.rest_seconds)}}}/></td>
+                    </tr>)}</tbody>
+                  </table>
+                </div>
+                <div className="split" style={{marginTop:10,marginBottom:0}}>
+                  <label className="inline-check"><input type="checkbox" checked={activeState.completed} onChange={e=>setSessionExercises(prev=>prev.map((s,j)=>j===clampedIdx?{...s,completed:e.target.checked,completed_sets:activeSets.map(st=>({...st,completed:e.target.checked}))}:s))}/>Mark all sets complete</label>
                   <div className="actions">
-                    <label className="inline-check"><input type="checkbox" checked={state.completed} onChange={e=>setSessionExercises(prev=>prev.map((s,j)=>j===idx?{...s,completed:e.target.checked,completed_sets:sets.map(st=>({...st,completed:e.target.checked}))}:s))}/>Mark all sets complete</label>
-                    {ex.rest_seconds?<button type="button" className="subtle" onClick={()=>{setTimerTotal(ex.rest_seconds!);startTimer(ex.rest_seconds!)}}>Start {ex.rest_seconds}s rest</button>:null}
+                    <button type="button" className="subtle" disabled={clampedIdx===0} onClick={()=>setLiveExIdx(i=>Math.max(0,i-1))}>Previous</button>
+                    <button type="button" className="primary" disabled={clampedIdx>=totalEx-1} onClick={()=>setLiveExIdx(i=>Math.min(totalEx-1,i+1))}>Next exercise</button>
                   </div>
                 </div>
-              </details>
-            })}
-            <label>Session notes<input value={sessionNotes} onChange={e=>setSessionNotes(e.target.value)} placeholder="How did today’s session feel?"/></label>
-            <div className="actions">
-              <button onClick={()=>run(async()=>{await act(gym.id,'wk_log_save',{id:myActivePlan.id,session_date:todayLocal,day_of_week:activeDayObj.day,status:'in_progress',completed_exercises:sessionExercises,notes:sessionNotes});await load()},'Partial workout saved')}>Save partial progress</button>
-              <button className="primary" onClick={()=>run(async()=>{await act(gym.id,'wk_log_save',{id:myActivePlan.id,session_date:todayLocal,day_of_week:activeDayObj.day,status:'completed',completed_exercises:sessionExercises,notes:sessionNotes});await load()},'Workout session completed')}><CheckCircle2 size={15}/>Complete workout</button>
-            </div>
-          </>)}
+              </div>}
+              <label style={{marginTop:12}}>Session notes<input value={sessionNotes} onChange={e=>setSessionNotes(e.target.value)} placeholder="How did today’s session feel?"/></label>
+              <div className="actions">
+                <button type="button" onClick={()=>run(async()=>{await act(gym.id,'wk_log_save',{id:myActivePlan.id,session_date:todayLocal,day_of_week:activeDayObj.day,status:'in_progress',completed_exercises:sessionExercises,notes:sessionNotes});await load()},'Partial workout saved')}>Save partial progress</button>
+                <button type="button" className="primary" onClick={()=>run(async()=>{await act(gym.id,'wk_log_save',{id:myActivePlan.id,session_date:todayLocal,day_of_week:activeDayObj.day,status:'completed',completed_exercises:sessionExercises,notes:sessionNotes});setLiveMode(false);await load()},'Workout session completed')}><CheckCircle2 size={15}/>Complete workout</button>
+              </div>
+            </>
+          })())}
         </article>
-      </>:<article><Empty>No active workout plan assigned yet. Ask your trainer to assign one.</Empty></article>)}
+      </>:<article><Empty>No active workout plan assigned yet. Ask your trainer to assign one.</Empty><div className="actions" style={{justifyContent:'center',marginTop:10}}><button type="button" className="primary" onClick={()=>go('messages')}>Contact trainer</button></div></article>)}
 
       {tab==='plans'&&(owner||trainer)&&<>
         <article>

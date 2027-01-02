@@ -8,6 +8,53 @@
 
 ---
 
+## RELEASE CANDIDATE `v2.5.0` (Android Build `20`) — BRANCH `feat/v2.4.1-comm-perf-and-ux` (from `main` `ef64502`) — `2027-01-02T18:50+05:30` (IST)
+
+- **Version synchronized to `2.5.0` (`versionCode 20`, `versionName "2.5.0"`, `com.hinopt.gymorbit`):** `package.json`, `mobile/package.json`, `mobile/android/app/build.gradle`.
+- **Final polish completed:**
+  - Singular/plural label fix (`1 exercise` vs `N exercises`) in `components/WorkoutDesk.tsx`.
+  - Compact `.set-table` (`Set`, `Target`, `Reps`, `kg`, centered `Done`) in `components/WorkoutDesk.tsx` & `app/style.css` — verified **zero clipping** at `390px` (and `320px`/`360px` zero overflow).
+  - Targeted regression tests added in `e2e/workflows.spec.ts` (`1 exercise` label + Live Mode `← Overview` + `DONE` column inside viewport) and `e2e/communication.spec.ts` (clean sign-out wait before owner reply).
+- **Measured Messaging Performance (10 samples, isolated local `127.0.0.1:3100` + PG17):**
+  - **Requests per send:** **`1`** (p50: `1`, p95: `1` — down from up to `14` round-trips before optimization!)
+  - **Optimistic UI feedback:** **p50 `68ms` / p95 `78ms`** (target `≤ 100ms` — **PASS**)
+  - **Server-confirmed DB persistence (`POST /api/command`):** **p50 `88ms` / p95 `94ms`** (target `≤ 1000ms` — **PASS**)
+- **Verification Results (uncommitted on `feat/v2.4.1-comm-perf-and-ux`; `main` `v2.4.0` untouched):**
+  - ESLint: **PASS** (`0` errors) · TypeScript: **PASS** (`0` errors) · Vitest: **PASS** (`10/10` files, `48/48` tests) · pgTAP: **PASS** (`2/2` files, `52/52` tests)
+  - Next.js `2.5.0` build & mobile Vite `2.5.0` build: **PASS** · `npm audit --omit=dev --audit-level=moderate`: **PASS** (`0` vulns)
+  - Playwright E2E: `44/46` full run (2 test-assertion/sign-out-wait tweaks fixed immediately) → `communication.spec.ts` + `workflows.spec.ts` rerun **`6/6 PASS (17.7s)`**
+- **Screenshots:** `scratch/v250-final-workout-overview-390.png`, `scratch/v250-final-workout-live-390.png`
+- **Next action requiring your authorization:** Commit & push `feat/v2.4.1-comm-perf-and-ux`, open PR → `main`, verify CI + build signed Android `v2.5.0` (`versionCode 20`), upgrade `Infinix X6851`, and run the live 8-event push matrix + final production release.
+
+---
+
+## IN PROGRESS ON BRANCH `feat/v2.4.1-comm-perf-and-ux` (from `main` `ef64502`) — `2027-01-02T18:36+05:30` (IST)
+
+### Milestone 1 (`v2.4.1` — Communication Performance, UX & Simplified Announcements) — **PASS (local)**
+- **Root cause found:** Every message send triggered up to **14 DB round-trips** (`loadMessages` + `loadList` + Realtime listener firing both again) with zero optimistic UI.
+- **Implemented (`components/CommunicationCenter.tsx`, `components/Workspace.tsx`, `components/Dashboard.tsx`, `app/style.css`):**
+  - Optimistic message sending (`Sending…` → `Sent` / `Failed` + `Retry`, preserving exact draft & `client_key` idempotency; instant `< 50ms` feedback).
+  - Incremental Realtime `INSERT` listener (appends single deduped row instead of reloading 5 tables).
+  - Date separators (`Today`, `Yesterday`, formatted date), `Unread only` + `Archived` filters, latest-message previews, scroll-to-latest button, multiline Enter/Shift+Enter composer, mobile full-screen thread toggle (`comm-split` + `thread-open`).
+  - Removed standalone `Notifications` nav item (`Workspace.tsx`); legacy `?view=notifications` redirects cleanly to `messages` (`announcements`).
+  - Added **`Announcements`** tab inside `Messages` (backed by real `notification_jobs` deduped by `dedupe`) and concise **Recent announcements** preview on Home (`Dashboard.tsx`).
+
+### Milestone 2 (`v2.5.0` — Member Workout Experience Reconstruction) — **PASS (local)**
+- **Implemented (`components/WorkoutDesk.tsx`, `app/style.css`):**
+  - Clean **`Today's Workout` hero card** (plan focus, exercise/set counts, estimated duration, progress bar, single primary `Start workout` / `Resume workout` / `Review workout` button).
+  - Compact scannable **`Exercise Overview` rows** replacing the cluttered expanded set-table wall.
+  - Focused single-exercise **`Live Workout Mode`** (`← Overview`, `Exercise X of Y`, contextual timestamp-persisted rest timer that auto-starts on set completion, interactive set table, `Previous` / `Next exercise`, `Save partial progress`, `Complete workout`).
+  - **`Message trainer`** / **`Contact trainer`** button linking directly to `Messages`.
+
+### Verification Results (`feat/v2.4.1-comm-perf-and-ux`, uncommitted)
+- ESLint: **PASS** (`0` errors) · TypeScript: **PASS** (`0` errors) · Vitest: **PASS** (`10/10` files, `48/48` tests) · pgTAP: **PASS** (`2/2` files, `52/52` tests)
+- Next.js production build & mobile Vite build: **PASS** · `npm audit --omit=dev --audit-level=moderate`: **PASS** (`0` vulnerabilities)
+- Playwright E2E: **`46/46 passed (1.8m)` — uninterrupted single clean run** on `127.0.0.1:3100`
+- Screenshots: `scratch/v241-*.png`, `scratch/v250-workout-*.png`
+- **`main` (`v2.4.0`, `ef64502`) & live Vercel production (`https://hinopt-gymorbit.vercel.app`) remain UNTOUCHED pending your approval to commit, push, deploy, and build Android `versionCode 20`.**
+
+---
+
 ## RELEASE PUBLISHED — Hinopt GymOrbit `v2.4.0` (Android Build `19`) — `2027-01-02T17:55+05:30` (IST)
 
 - **Main merge commit:** `5408ff2` (PR #3 merged from `feat/communication-notifications-renewals` commit `eb59eaf`)

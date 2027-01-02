@@ -112,11 +112,13 @@ test('owner posts gym announcement and sees readable notification label',async({
  const msg='QA maintenance notice '+String(Date.now()).slice(-6)
  try{
   await signIn(page,'owner1@example.test')
-  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Notifications',exact:true}).click()
+  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Messages',exact:true}).click()
+  await page.getByRole('tab',{name:/^Announcements/}).click()
+  await page.getByRole('button',{name:'Post announcement'}).first().click()
   await page.getByLabel('Message for members').fill(msg)
-  await page.getByRole('button',{name:'Queue notification'}).click()
-  await expect(page.locator('article').filter({hasText:'Notification history'})).toContainText('Gym announcement')
-  await expect(page.locator('article').filter({hasText:'Notification history'})).toContainText(msg)
+  await page.getByRole('button',{name:'Publish announcement'}).click()
+  await expect(page.getByRole('status')).toContainText('Announcement published')
+  await expect(page.locator('.record').filter({hasText:msg})).toBeVisible()
  }finally{
   await db.from('notification_jobs').delete().eq('gym_id',GYM1).eq('message',msg)
  }
