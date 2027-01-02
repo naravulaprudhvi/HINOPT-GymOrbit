@@ -4,8 +4,10 @@ import { validEndpoint } from '@/lib/domain'
 import { isOneSignalConfigured, sendOneSignalNotification } from '@/lib/onesignal'
 
 const JOB_TITLES: Record<string, string> = {
+  message: 'New message',
   payment: 'Payment update',
   renewal: 'Membership renewal reminder',
+  renewal_request: 'Renewal request update',
   expiry: 'Membership expiring soon',
   announcement: 'Gym announcement',
   closure: 'Gym schedule update',
@@ -16,8 +18,11 @@ const JOB_TITLES: Record<string, string> = {
 }
 
 function safeLockScreenBody(kind: string): string {
+  if (kind === 'message') return 'You have a new message in Hinopt GymOrbit. Sign in to read it.'
   if (kind === 'payment') return 'Your payment status was updated. Open GymOrbit to view details.'
-  if (kind === 'renewal' || kind === 'expiry') return 'Check your membership renewal status in GymOrbit.'
+  if (kind === 'renewal' || kind === 'expiry' || kind === 'renewal_request') {
+    return 'Check your membership renewal status in GymOrbit.'
+  }
   if (kind === 'security') return 'There was a security update to your GymOrbit account.'
   return 'Open your gym workspace for an update.'
 }

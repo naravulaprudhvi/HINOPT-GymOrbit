@@ -18,7 +18,8 @@ const rootEnv = readEnvFile(resolve(process.cwd(), '..', '.env.local'))
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || rootEnv.NEXT_PUBLIC_SUPABASE_URL || 'https://nikvnbzekwhcqgoshudo.supabase.co'
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || rootEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
 const apiBase = process.env.GYMORBIT_API_BASE || 'https://hinopt-gymorbit.vercel.app'
+const oneSignalAppId = process.env.NEXT_PUBLIC_ONESIGNAL_APP_ID || rootEnv.NEXT_PUBLIC_ONESIGNAL_APP_ID || ''
 
-const out = `window.GYMORBIT_CONFIG = ${JSON.stringify({ supabaseUrl, supabaseAnonKey, apiBase })};\n`
+const out = `window.GYMORBIT_CONFIG = ${JSON.stringify({ supabaseUrl, supabaseAnonKey, apiBase, oneSignalAppId })};\n`
 writeFileSync(resolve(process.cwd(), 'www', 'runtime-config.js'), out, 'utf8')
-console.log('Wrote www/runtime-config.js', { supabaseUrl, hasAnonKey: Boolean(supabaseAnonKey), apiBase })
+console.log('Wrote www/runtime-config.js', { supabaseUrl, hasAnonKey: Boolean(supabaseAnonKey), apiBase, hasOneSignalAppId: Boolean(oneSignalAppId) })

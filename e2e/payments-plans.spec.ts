@@ -54,6 +54,7 @@ test('owner searches payments by UPI ref, escapes wildcards, corrects payment, a
   await page.getByLabel('Full name').fill(name)
   await page.getByLabel('Mobile number with country code').fill(phone)
   await page.getByRole('button',{name:'Save',exact:true}).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByLabel('Search members').fill(phone)
   await page.getByRole('button',{name,exact:true}).click()
   await page.getByRole('button',{name:'Record payment'}).click()

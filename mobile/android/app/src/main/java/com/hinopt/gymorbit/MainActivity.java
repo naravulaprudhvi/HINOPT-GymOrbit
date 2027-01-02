@@ -60,7 +60,7 @@ public class MainActivity extends BridgeActivity {
 
         // AND-001: Safe-area, status bar, display cutout, navigation bar & keyboard inset handling
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        int barColor = Color.parseColor("#0F5C47");
+        int barColor = Color.parseColor("#102C25");
         getWindow().setStatusBarColor(barColor);
         getWindow().setNavigationBarColor(barColor);
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
@@ -99,6 +99,9 @@ public class MainActivity extends BridgeActivity {
         webView.setVerticalScrollBarEnabled(true);
         webView.setHorizontalScrollBarEnabled(false);
         webView.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            webView.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
+        }
 
         // AND-003: Origin-locked native PDF receipt bridge (save to private cache + FileProvider view/share)
         webView.addJavascriptInterface(new GymOrbitNativeBridge(webView), "GymOrbitNative");

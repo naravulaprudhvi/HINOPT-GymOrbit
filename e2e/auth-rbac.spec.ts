@@ -150,3 +150,29 @@ test('GYM-AUTH-001: password toggle stays right-aligned, input receives center t
  await toggle.click()
  await expect(pw).toHaveAttribute('type','password')
 })
+
+test('DEF-AUTH-001: Remember email restores email after sign-out, Forget clears it, and no password is stored',async({page})=>{
+ const secret=accounts['staff1@example.test']
+ await page.goto('/')
+ await page.getByLabel('Email address').fill('staff1@example.test')
+ await page.getByLabel('Password',{exact:true}).fill(secret)
+ await page.getByLabel('Remember email').check()
+ await page.getByRole('button',{name:'Sign in'}).click()
+ await expect(page.getByRole('heading',{name:'Studio overview'})).toBeVisible()
+
+ const stored=await page.evaluate((s)=>({
+  remembered:localStorage.getItem('orbit-remembered-email'),
+  matchingAppKeys:Object.entries(localStorage).filter(([k,v])=>!k.startsWith('sb-')&&v.includes(s)).map(([k])=>k),
+  allKeys:Object.keys(localStorage),
+ }),secret)
+ expect(stored.remembered).toBe('staff1@example.test')
+ expect(stored.matchingAppKeys).toEqual([])
+ expect(stored.allKeys.some(k=>/password|passwd|pwd/i.test(k))).toBe(false)
+
+ await page.getByRole('button',{name:'Sign out'}).click()
+ await expect(page.getByLabel('Email address')).toHaveValue('staff1@example.test')
+ await page.getByRole('button',{name:'Forget saved email'}).click()
+ await expect(page.getByLabel('Email address')).toHaveValue('')
+ const cleared=await page.evaluate(()=>localStorage.getItem('orbit-remembered-email'))
+ expect(cleared).toBeNull()
+})

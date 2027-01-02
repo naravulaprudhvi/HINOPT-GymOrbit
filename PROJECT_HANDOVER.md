@@ -1,0 +1,213 @@
+# Hinopt GymOrbit — Project Handover & Session Checkpoint
+
+**Checkpoint generated:** `2027-01-02T14:26:45+05:30` (IST)  
+**Repository:** `c:\HINOPT GYMORBIT` — <https://github.com/naravulaprudhvi/HINOPT-GymOrbit>  
+**Purpose:** Multi-tenant SaaS gym management platform (Admin, Gym Owner, Staff, Trainer, Member) covering membership lifecycle, QR attendance, cash/UPI payments & multilingual PDF receipts, renewal queue & reminders, workouts & nutrition, Communication Center, WhatsApp simulator, and remote push notifications.
+
+> **Security notice:** This document contains **zero** secrets, passwords, API keys, service-role tokens, keystore passwords, private keys, or member-private information.
+
+---
+
+## LATEST UPDATE — `2027-01-02T17:17–18:05+05:30` (IST)
+
+### Hosted Database Unblocked (`nikvnbzekwhcqgoshudo`)
+- **Applied (user-approved):** `202701020001_communication_center.sql` & `202701020002_comm_hardening_and_renewals.sql` pushed via `npx supabase@3.8.0 db push --remote --yes`.
+- **Verified live:** `NOTIFY pgrst, 'reload schema';`, `rowsecurity = true` on `conversations`, `conversation_participants`, `messages`, `member_renewal_requests`; `public.comm_command` is `SECURITY DEFINER`, `anon_exec = false`, `auth_exec = true`; `GET /rest/v1/conversations?select=id&limit=1` returns `HTTP 401` (no `PGRST205`).
+- **Live `v2.3.4` website unaffected:** `https://hinopt-gymorbit.vercel.app/` & `/api/health` return `HTTP 200`.
+
+### Newly Resolved Local Defects (Uncommitted on `feat/communication-notifications-renewals`)
+| Defect ID | Severity | Root Cause | Fix & Files | Verification |
+| :--- | :--- | :--- | :--- | :--- |
+| **`DEF-WA-RESP-001`** | P1 | `.sim-layout` lacked `minmax(0, 1fr)`, `.sim-chat`/`.sim-composer input` lacked `min-width: 0`, fixed heights pushed composer below laptop fold (`1366×768`), stretched pills on mobile. | Responsive grid (`minmax(220px,272px) minmax(0,1fr)`), `clamp(390px,calc(100dvh - 300px),680px)`, scrollable `.sim-messages` & `.sim-chips`, `.sim-member .pill { flex: 0 0 auto }`, `1024px` breakpoint in `app/style.css`. | **PASS** (`DEF-WA-RESP-001` across all 9 viewports + collapsed sidebar; visually inspected `1366×768` & `390×844` screenshots) |
+| **`DEF-RENEW-001` / `DEF-ENV-001`** | P1 | Live `v2.3.4` Vercel `/api/command` Zod allowlist (`lib/domain.ts`) does **not** include any of the 8 `comm_*` actions or `kind = 'message'`/`'renewal_request'` worker handling in `app/api/jobs/route.ts`. Calls from `v2.4.0` APK (`vc18`) returned `400 "Invalid request"`. | Added explicit backend-version mismatch message in `components/CommunicationCenter.tsx`; added `DEF-RENEW-001` E2E test (`e2e/communication.spec.ts`); verified `comm_send_renewal_reminder` SQL end-to-end (role check, gym/trainer scoping, timezone daily dedupe, zero payment mutations). **Full live fix requires merging & deploying `v2.4.0` to Vercel.** | **PASS** locally; **BLOCKED** on live APK until `v2.4.0` Vercel deployment is approved |
+| **`DEF-E2E-RACE-02`** | P3 | Missing dialog-close waits after `Save` in `e2e/renewal.spec.ts` & `e2e/payments-plans.spec.ts` caused intermittent member search timeouts. | Added `await expect(page.getByRole('dialog')).toHaveCount(0)` in both specs. | **PASS** |
+
+### Updated Verification Summary
+- ESLint: **PASS** (`0` errors) · TypeScript: **PASS** (`0` errors) · Vitest: **PASS** (`48/48`) · pgTAP: **PASS** (`52/52`)
+- Next.js build: **PASS** · Mobile Vite build: **PASS** · `npm audit --omit=dev --audit-level=moderate`: **PASS** (`0` vulns)
+- Playwright E2E: **`46/46 passed (2.0m)` — uninterrupted single clean run** on `127.0.0.1:3100` (includes `DEF-WA-RESP-001` across all 9 viewports + collapsed sidebar, `DEF-RENEW-001`, `DEF-COMM-002`, `DEF-AUTH-001`, and full a11y light/dark)
+- Zoom check (`1366×768`): `100%`, `125%`, `150%` → `docOverflow: false, hasComposer: true`; `200%` (`683px` effective width) → `docOverflow: false` (collapses cleanly via `@media(max-width:1024px)`)
+- Screenshots: `scratch/wa-sim-final-1366x768.png`, `scratch/wa-sim-laptop-1366-collapsed.png`, `scratch/wa-sim-desktop-1440x900.png`, `scratch/wa-sim-mobile-390x844.png`, `scratch/device-v240-vc18-after-mig.png`, `scratch/device-v240-vc18-comm-top.png`
+- **APK rebuild decision:** **NOT required** to resolve `DEF-RENEW-001` / `DEF-ENV-001` (deploying `v2.4.0` backend to Vercel fixes `/api/command` & `/api/jobs` for the already-installed `vc18` APK). An optional `versionCode 19` APK build can include the updated `app/style.css` simulator responsiveness and error copy if desired.
+- **Next action required:** Review & approve merging PR (`feat/communication-notifications-renewals` → `main`) and deploying `v2.4.0` to Vercel, then complete the 8 live app-generated push workflow tests on `Infinix X6851`.
+
+---
+
+## NEXT SESSION — START HERE
+
+1. **Branch to continue from:** `feat/communication-notifications-renewals`
+2. **Latest verified commit (local & pushed):** **`665b48c`** (`fix(v2.4.0): Contacts directory, friendly comm errors, Remember email, autofill & a11y (vc18)`)
+3. **Latest installed Android APK on device (`Infinix X6851`, Android 15):** **`v2.4.0` (`versionCode 18`)**, signed with permanent certificate `2e773b3c9a227fc1840ee813ac5a1d1207f899aa61ad099bcf1e5f7f1595ac1d`
+4. **Current stable public production release (DO NOT confuse with `v2.4.0`):**
+   - Website: **`v2.3.4`** (`https://hinopt-gymorbit.vercel.app`, `main` commit `7823725718585942496ac8a125c3dfe6b5454f97`)
+   - Public Android APK/AAB: **`v2.3.4` (`versionCode 16`)** (GitHub Release `v2.3.4`, SHA-256 `6EF11F9313782836CF44D61CB3396DC0DB95EC51F1920686C2C35A4CA6503F2B`)
+   - Last known stable rollback commit (`v2.3.3`): `f2a8c09fa94eb4df4da7f5193deb3509615e5565`
+5. **First unresolved blocker:** Hosted Supabase (`nikvnbzekwhcqgoshudo`) does **not** yet have migrations `202701020001_communication_center.sql` and `202701020002_comm_hardening_and_renewals.sql` applied. No separate hosted staging Supabase project exists.
+6. **Next 5 recommended actions (in order):**
+   1. Verify repo state (`git status`, `git log -n 3 --oneline`) and read this handover file.
+   2. Obtain explicit user approval to either (a) create a dedicated hosted staging Supabase project or (b) take a snapshot/backup of `nikvnbzekwhcqgoshudo` and apply the two additive `20270102*` migrations + `NOTIFY pgrst, 'reload schema';`.
+   3. Confirm the rotated `ONESIGNAL_REST_API_KEY` is configured strictly server-side in Vercel (never committed or exposed client-side) alongside `ONESIGNAL_APP_ID` and `NEXT_PUBLIC_ONESIGNAL_APP_ID`.
+   4. Complete authenticated physical-device QA on `Infinix X6851` (`versionCode 18`): `Contacts` directory, `Remember email` round-trip, `Forget saved email`, native password-manager autofill, account switching/logout OneSignal cleanup, and all 8 app-generated remote push workflows.
+   5. After all gates pass and user gives explicit release approval: open PR `feat/communication-notifications-renewals` → `main`, merge, deploy Vercel `v2.4.0`, smoke-test production, and publish the signed `v2.4.0` (`versionCode 18`) APK/AAB GitHub Release.
+7. **Required approvals:** Production DB migrations, merging to `main`, deploying Vercel production, publishing public `v2.4.0` APK/AAB release, and any destructive device/DB operation.
+8. **Verification commands (never run tests against production):**
+   - `npm run lint` / `npm run typecheck` / `npm test`
+   - `npx supabase@3.8.0 test db --local`
+   - `npm run build` / `cd mobile && npm run build:web`
+   - `npm audit --omit=dev --audit-level=moderate`
+   - **Port note:** Port `3000` is occupied by an unrelated Python process (`PID 27056`). Do **not** kill it. Run Playwright E2E against `127.0.0.1:3100` with process-scoped `$env:APP_ORIGIN='http://127.0.0.1:3100'`.
+9. **Conditions before `v2.4.0` production release:** Both `20270102*` migrations applied with RLS/RPC verified on hosted DB; rotated `ONESIGNAL_REST_API_KEY` set in Vercel; authenticated `Infinix X6851` (`vc18`) QA + 8 app-generated push workflows passed; explicit user release sign-off.
+10. **Do NOT repeat completed work:** Enterprise UI transformation (`v2.3.4`), Firebase FCM v1 setup, OneSignal Capacitor SDK integration, permanent keystore setup, `v2.4.0` (`vc18`) CI build, and non-destructive `adb install -r` on `Infinix X6851` are already complete. Do **not** start `v2.5.0` training plan reconstruction until `v2.4.0` is stabilized and released.
+
+---
+
+## 1. Current Project State & Version Synchronization
+
+| Field | Value |
+| :--- | :--- |
+| **Tech stack** | Next.js `16.5.3` (App Router, React, strict TypeScript), Supabase (PostgreSQL 17, Auth, RLS, Realtime, Storage), Vite `6.4.6` + Capacitor (Android), OneSignal + Firebase FCM v1, Vitest, pgTAP, Playwright, GitHub Actions, Vercel |
+| **Active Git branch** | `feat/communication-notifications-renewals` |
+| **Latest local & pushed commit** | `665b48c` (matches `origin/feat/communication-notifications-renewals`) |
+| **Previous feature commit** | `857648f` (`feat(v2.4.0): Communication Center, RLS/pgTAP security, Realtime, Trainer reminders, and native OneSignal SDK`) |
+| **Production `main` commit** | `7823725718585942496ac8a125c3dfe6b5454f97` (PR #2, `v2.3.4`) |
+| **Working tree status** | Clean at checkpoint creation (only this new `PROJECT_HANDOVER.md` added) |
+| **Open pull requests** | None (`gh pr list --state open` returned empty) |
+| **Root `package.json` version** | **`2.4.0`** |
+| **`mobile/package.json` version** | **`2.4.0`** |
+| **Android `build.gradle`** | `applicationId "com.hinopt.gymorbit"`, `versionName "2.4.0"`, default `versionCode 18` |
+| **Installed device APK (`Infinix X6851`)** | **`v2.4.0` (`versionCode 18`)**, non-debuggable release build |
+| **Public production website** | **`v2.3.4`** (`https://hinopt-gymorbit.vercel.app`) — **NOT yet `v2.4.0`** |
+| **Public production Android release** | **`v2.3.4` (`versionCode 16`)** — **NOT yet `v2.4.0`** |
+| **Signing identity** | Permanent keystore preserved via GitHub Secrets; cert SHA-256 `2e773b3c9a227fc1840ee813ac5a1d1207f899aa61ad099bcf1e5f7f1595ac1d` |
+
+---
+
+## 2. Completed Work Summary (What Is Done vs. Where Verified)
+
+| Feature / Fix | Key Files | Status |
+| :--- | :--- | :--- |
+| Enterprise UI/UX, Deep Forest/Emerald/Mint branding, dark-mode WCAG contrast (`#107658`), modal unsaved-data guard | `app/style.css`, `components/*`, `public/offline.html` | **Deployed (`v2.3.4`)** |
+| Self-hosted webfonts (`Inter`, `Plus Jakarta Sans`, `Manrope` `.woff2`) on web & standalone Vite mobile | `mobile/src/*`, `app/*` | **Deployed (`v2.3.4`) & verified (`v2.4.0 vc18`)** |
+| Mobile responsive fixes (`DEF-MOB-SEG-01`, `DEF-MOB-SET-01`) | `app/style.css`, `components/WorkoutDesk.tsx` | **Local & CI verified (`v2.4.0`)** |
+| Communication Center, private messaging, Realtime subscriptions, archive/restore, unread badges, renewal requests | `components/CommunicationCenter.tsx`, `supabase/migrations/202701020001_communication_center.sql`, `202701020002_comm_hardening_and_renewals.sql` | **Local & CI verified; pending hosted DB migration** |
+| Staff/Owner/Trainer **`Contacts`** directory (`DEF-COMM-002`) — search, filter (`all`/`active`/`expiring`/`expired`/`threads`), initials avatar, status pill, expiry, 1-tap `Message`/`Open chat` thread reuse, `Remind`/`Remind Member`, mobile back nav | `components/CommunicationCenter.tsx`, `e2e/communication.spec.ts` | **Local & CI verified (`665b48c`) + desktop/mobile screenshots** |
+| Friendly Communication Center error handling (`DEF-COMM-001`) — maps `PGRST205` / schema-cache errors to safe retryable banner without leaking SQL/table names | `components/CommunicationCenter.tsx` | **Local & CI verified (`665b48c`)** |
+| Automated renewal scheduling & idempotent push job worker (`notificationJobStatus()`, `MAX_PUSH_ATTEMPTS = 6`) | `lib/domain.ts`, `app/api/jobs/route.ts`, `tests/renewal-scheduler.test.ts` | **Local & CI verified** |
+| OneSignal + Firebase FCM v1 native Capacitor SDK integration (`mobile/src/onesignal-native.ts`, respects user preferences — no auto `optIn()` on login) | `mobile/src/onesignal-native.ts`, `mobile/src/main.tsx`, `.github/workflows/mobile-android.yml` | **Verified on `Infinix X6851` (`vc17` direct push)** |
+| **Remember email** checkbox + **Forget saved email** (`orbit-remembered-email` — non-secret email only, zero plaintext passwords) (`DEF-AUTH-001`) | `components/Workspace.tsx`, `e2e/auth-rbac.spec.ts` | **Local & CI verified + visible on `Infinix X6851` (`vc18`)** |
+| Native Android WebView autofill (`View.IMPORTANT_FOR_AUTOFILL_YES`, API 26+) | `mobile/android/app/src/main/java/com/hinopt/gymorbit/MainActivity.java` | **Built in `vc18`, installed on device; autofill prompt test pending sign-in** |
+| `Skeleton` accessibility fix (`role="region"` resolving axe-core `aria-prohibited-attr`) | `components/Common.tsx` | **Local & CI verified (`665b48c`)** |
+| `e2e/workflows.spec.ts` modal-close wait eliminating search race | `e2e/workflows.spec.ts` | **Local & CI verified (`665b48c`)** |
+
+---
+
+## 3. Database Status & Pending Hosted Migrations
+
+- **Production Supabase project:** `nikvnbzekwhcqgoshudo` (`ACTIVE_HEALTHY`, Postgres `17.12.0.012`, `eu-west-1`).
+- **Separate hosted staging Supabase project:** **Does NOT exist** (only unrelated inactive projects `DocuMind-AI` and `Tution-X` exist in org `vcontupkifgbfmdpzasl`).
+- **Local isolated Supabase staging DB (`127.0.0.1:54321` / `54322`):** Active with **all 16 migrations applied**.
+
+### Full Migration Order (`supabase/migrations/`)
+
+1–14 (already deployed with `v2.3.4` baseline):  
+`202612240001_schema.sql` → `202612240002_commands.sql` → `202612240003_reporting.sql` → `202612240004_operations.sql` → `202612240005_webhook.sql` → `202612240006_member_services.sql` → `202612240007_payment_corrections.sql` → `202612240008_messaging_consent.sql` → `202612250001_hardening.sql` → `202612250002_whatsapp_simulator.sql` → `202612250003_attendance_and_workouts.sql` → `202612300001_search_payments.sql` → `202612310001_native_push_tokens.sql` → `202612310002_recovery_rate_limit.sql`
+
+**Pending on hosted Supabase (`nikvnbzekwhcqgoshudo`):**
+15. `202701020001_communication_center.sql` (**LOCAL: PASS / HOSTED: PENDING**)
+16. `202701020002_comm_hardening_and_renewals.sql` (**LOCAL: PASS / HOSTED: PENDING**)
+
+### Verified Local Schema & Security State
+- `public.conversations` — RLS enabled (`rowsecurity = t`)
+- `public.conversation_participants` — RLS enabled (`rowsecurity = t`)
+- `public.messages` — RLS enabled (`rowsecurity = t`)
+- `public.member_renewal_requests` — RLS enabled (`rowsecurity = t`; intentionally named to avoid colliding with existing `public.renewal_requests` view)
+- `public.comm_command` — `SECURITY DEFINER`, `anon` execute = `f`, `authenticated` execute = `t`
+
+### Root Cause of Hosted `DEF-COMM-001`
+The installed `v2.4.0` APK points to `https://hinopt-gymorbit.vercel.app` (backed by `nikvnbzekwhcqgoshudo`), where migrations `202701020001` and `202701020002` have **not** yet been applied. Hosted Communication Center remains unavailable until those two additive migrations are applied and PostgREST schema cache is reloaded (`NOTIFY pgrst, 'reload schema';`).
+
+### Production Backup, Compatibility & Rollback Plan
+1. Take a Supabase backup/snapshot of `nikvnbzekwhcqgoshudo` before migrating.
+2. Both pending migrations are strictly **additive** — existing `v2.3.4` web/Android clients continue functioning normally.
+3. Apply `202701020001`, then `202701020002`, then `NOTIFY pgrst, 'reload schema';`.
+4. Verify `rowsecurity = t` on all 4 tables, `anon` revoked on `comm_command`, and `/rest/v1/conversations?select=id&limit=1` no longer returns `PGRST205`.
+5. Rollback: Vercel instant rollback to `v2.3.4` (`7823725`) is safe against the additive schema; DB revert (if ever needed) restores from the pre-migration snapshot.
+
+---
+
+## 4. Push Notification & Configuration Handover
+
+- **Provider:** OneSignal + Firebase FCM v1 (`google-services.json` is gitignored and restored in Android CI via optional secret `ANDROID_GOOGLE_SERVICES_JSON_BASE64`).
+- **OneSignal app:** `HINOPT GymOrbit` (`f8235e7a-97d1-451d-9e98-91623e881e37`, `fcm_sender_id: true`).
+- **Direct remote push evidence (`v2.4.0 vc17`):** Subscription registered (`sdk: 050135`, `invalid_identifier: false`); controlled remote push delivered (`NotificationRecord(pkg=com.hinopt.gymorbit id=631566197)`). Screenshot: `scratch/device-v240-live-push.png`.
+- **Notification worker:** Processes `notification_jobs` using `completed_at` and `attempts < 6` (`claim_push_jobs()`). No `status` column exists on `notification_jobs`; UI maps via `notificationJobStatus()` in `lib/domain.ts`.
+- **Required environment variable names (values NOT stored here):**
+  - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (server-only)
+  - `ONESIGNAL_APP_ID`, `NEXT_PUBLIC_ONESIGNAL_APP_ID`, `ONESIGNAL_REST_API_KEY` (server-only — **rotate before production!**)
+  - `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `ANDROID_GOOGLE_SERVICES_JSON_BASE64` (GitHub Actions secrets only)
+
+---
+
+## 5. Latest Verification Results (`665b48c`)
+
+| Check | Status | Details / Evidence |
+| :--- | :--- | :--- |
+| ESLint (`npm run lint`) | **PASS** | `0` errors |
+| TypeScript (`npm run typecheck`) | **PASS** | `0` errors |
+| Vitest (`npm test`) | **PASS** | `10/10` files, `48/48` tests (`5.76s`) |
+| Supabase pgTAP (`npx supabase@3.8.0 test db --local`) | **PASS** | `2/2` files, `52/52` tests (`isolation.sql` + `communication.sql`) |
+| Playwright E2E (`127.0.0.1:3100`, uninterrupted) | **PASS** | **`44/44 passed (2.5m)`** |
+| Accessibility (axe-core light/dark, 5 roles + Payments) | **PASS** | Zero violations after `Skeleton` `role="region"` fix |
+| Responsive overflow (`320`/`390`/`768`/`1440px`) | **PASS** | Zero horizontal overflow |
+| Next.js production build (`npm run build`) | **PASS** | Clean webpack + TS build |
+| Standalone mobile Vite build (`mobile: build:web`) | **PASS** | Clean build with self-hosted `.woff2` fonts |
+| Dependency audit (`npm audit --omit=dev --audit-level=moderate`) | **PASS** | `0` vulnerabilities |
+| GitHub Actions — **`Verify GymOrbit`** | **PASS** | [Run `53274212704`](https://github.com/naravulaprudhvi/HINOPT-GymOrbit/actions/runs/53274212704) (`5m 11s`) |
+| GitHub Actions — **`Build Android (APK & AAB)`** | **PASS** | [Run `53274262437`](https://github.com/naravulaprudhvi/HINOPT-GymOrbit/actions/runs/53274262437) (`2m 56s`) |
+| Signed `v2.4.0` (`vc18`) APK metadata & cert check | **PASS** | `5,414,389 bytes`, SHA-256 `107B7AFD5115BA8AF28AC8FB6A4A611C2F06EDFE9BC0DBB91582E787C7045716`, cert `2e773b3c…`, non-debuggable |
+| `Infinix X6851` `adb install -r` + launch + Logcat | **PASS** | `Success`, `versionCode=18`, `WARM` `1294ms`, zero crashes/ANRs, screenshot `scratch/device-v240-vc18-home.png` |
+| Direct OneSignal remote push (`vc17`, previous build) | **PASS** | Delivered on `Infinix X6851`; screenshot `scratch/device-v240-live-push.png` |
+| Authenticated `vc18` QA & 8 app-generated push workflows | **BLOCKED** | Hosted Supabase lacks `20270102*` migrations + requires interactive sign-in |
+| iOS native build & device testing | **NOT RUN** | Requires macOS / Xcode |
+| External WhatsApp Business branding | **BLOCKED** | Awaiting authorized Meta/WhatsApp Business access |
+| Simulated mobile Lighthouse LCP | **FAIL (non-blocking)** | `2.9s` vs `2.5s` target (synthetic benchmark limitation) |
+
+### Key Evidence Paths (Outside Git)
+- Signed `v2.4.0` (`vc18`) APK: `C:\Users\Prudhvi\.gemini\antigravity\brain\4059b5af-22f8-4255-8a58-08dac89d3e5c\scratch\release-v240-vc18\gymorbit-android-release-apk\app-release.apk`
+- `v2.4.0` (`vc18`) device home screenshot: `C:\Users\Prudhvi\.gemini\antigravity\brain\4059b5af-22f8-4255-8a58-08dac89d3e5c\scratch\device-v240-vc18-home.png`
+- Staff `Contacts` desktop/mobile screenshots: `scratch\v240-contacts-desktop-1440.png`, `scratch\v240-contacts-mobile-360.png`, `scratch\v240-inbox-desktop-1440.png`
+- `v2.4.0` (`vc17`) direct push screenshot: `scratch\device-v240-live-push.png`
+- Local/hosted demo credentials remain strictly outside Git in `.local/accounts.json` and `.local/hosted-demo-accounts.json`.
+
+---
+
+## 6. Prioritized Pending Tasks & Blockers
+
+| ID | Task | Priority | Status | Blocker / Required Action | Approval |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `T-01` | Apply `202701020001` & `202701020002` to hosted Supabase (or create hosted staging project) | P0 | **BLOCKED** | No hosted staging project exists; only production `nikvnbzekwhcqgoshudo` | Explicit user approval |
+| `T-02` | Rotate `ONESIGNAL_REST_API_KEY` (previously shared in chat) and update Vercel env var | P0 | **NOT RUN** | Requires OneSignal + Vercel dashboard action by owner | Owner action |
+| `T-03` | Restore any temporary GCP service-account key-creation org policy changes | P1 | **NOT RUN** | Verify in GCP IAM Org Policies | Owner action |
+| `T-04` | Authenticated `Infinix X6851` (`vc18`) QA: `Contacts`, `Remember email` round-trip, `Forget saved email`, Android autofill, account switching/logout cleanup | P0 | **BLOCKED** | Requires `T-01` + interactive test-account sign-in | Owner sign-in |
+| `T-05` | End-to-end app-generated push QA (staff message, member reply, announcement, trainer message, manual/auto renewal reminders, renewal request + status update) | P0 | **BLOCKED** | Requires `T-01` + `T-02` | After `T-01` |
+| `T-06` | Merge `feat/communication-notifications-renewals` → `main`, deploy Vercel `v2.4.0`, publish signed `v2.4.0` (`vc18`) GitHub Release | P1 | **NOT RUN** | Requires `T-01`, `T-04`, `T-05` | Explicit user approval |
+| `T-07` | iOS native build & device QA | P2 | **NOT RUN** | Requires macOS / Xcode | External |
+| `T-08` | External WhatsApp Business profile branding | P2 | **BLOCKED** | Requires authorized Meta Business access | External |
+| `T-09` | Improve simulated mobile Lighthouse LCP (`2.9s` → `≤ 2.5s`) | P3 | **NOT RUN** | Deferred to post-`v2.4.0` to avoid risky auth-shell changes | — |
+
+---
+
+## 7. Future Development Roadmap
+
+- **Current Release — `v2.4.0`:** Finalize hosted DB integration, app-generated push notifications, physical-device QA (`vc18`), and controlled production release.
+- **Next Major Release — Proposed `v2.5.0` (DO NOT START until `v2.4.0` is released):** Complete training plan reconstruction — multi-step training plan builder, centralized exercise library, training templates & versioning, live workout execution, individual set tracking, improved rest timer, training calendar, progress analytics, trainer-member communication integration, and offline workout persistence/sync.
+
+---
+
+## 8. Safe Session Shutdown Notes
+
+- All code and test changes are committed and pushed (`665b48c`) on `feat/communication-notifications-renewals`.
+- No background CI runs, temporary `playwright.tmp.config.ts`, or temporary test servers created by this session remain running.
+- Port `3000` (`PID 27056`, unrelated Python backend) was left untouched.
+- `Infinix X6851` retains all existing user data with `com.hinopt.gymorbit v2.4.0 (versionCode 18)` installed.
+- No production migrations, merges, deployments, or public releases were executed.
